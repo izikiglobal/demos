@@ -142,7 +142,6 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
   var params = new URLSearchParams(location.search);
   var KEY = params.get('key') || '', WHO = params.get('who') || '', BASE = location.pathname;
   var TEAM = ['Danielle', 'Furkan'];
-  var FULL_VIEW = ['Danielle']; // only these listeners see the "All demos" tab
   if (TEAM.indexOf(WHO) < 0) WHO = '';
   var DECISIONS = ['Shortlist', 'Offer sent', 'Signed', 'Pass'];
   var state = { demos: [], ratings: [], tab: 'todo', months: {}, lastClosed: '', flowStart: '' };
@@ -169,7 +168,6 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
   }
   document.getElementById('whoLine').innerHTML = 'Listening as <b>' + esc(WHO) + '</b>';
   document.getElementById('tabs').hidden = false;
-  if (FULL_VIEW.indexOf(WHO) < 0) document.querySelector('nav button[data-tab="all"]').remove();
 
   // ----- helpers -----
   function ratingOf(id, n, who) {
@@ -315,8 +313,8 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
       (d.note ? '<p class="note"><b>About the music</b>“' + esc(d.note) + '”</p>' : '') +
       (url(d.download) ? '<div class="links"><a href="' + esc(d.download) + '" target="_blank" rel="noopener">Download WAV folder ↗</a></div>' : '') +
       tracks +
-      '<textarea class="internal" placeholder="Internal notes (team only, saved automatically)">' + esc(d.notes) + '</textarea>' +
-      '<span class="saved notes-msg" aria-live="polite"></span>' +
+      (state.limited ? '' : '<textarea class="internal" placeholder="Internal notes (team only, saved automatically)">' + esc(d.notes) + '</textarea>' +
+      '<span class="saved notes-msg" aria-live="polite"></span>') +
       '</article>';
   }
 
@@ -435,7 +433,7 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
       if (r) { r.stars = val; r.comment = comment; } else state.ratings.push({ id: id, track: n, who: WHO, stars: val, comment: comment });
       var d = state.demos.filter(function (x) { return x.id === id; })[0];
       if (d && d.status === 'New') d.status = 'Listening';
-      tr.outerHTML = trackHtml(d, d.tracks[n - 1]);
+      tr.outerHTML = trackHtml(d, d.tracks.filter(function (x) { return x.n === n; })[0]);
       var fresh = main.querySelector('.track[data-id="' + id + '"][data-n="' + n + '"] .saved');
       if (fresh) fresh.textContent = '';
       var pill = main.querySelector('.card[data-id="' + id + '"] .pill');
@@ -447,8 +445,11 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
   function fail(err) { alertBox('Something went wrong: ' + (err && err.message || err)); }
   function alertBox(t) { var p = document.createElement('p'); p.className = 'err'; p.textContent = t; main.prepend(p); }
 
-  run('roomData', KEY).then(function (json) {
+  run('roomData', KEY, WHO).then(function (json) {
     var data = JSON.parse(json);
+    state.limited = !!data.limited;
+    if (data.who && data.who !== WHO) { WHO = data.who; document.getElementById('whoLine').innerHTML = 'Listening as <b>' + esc(WHO) + '</b>'; }
+    if (state.limited) { var all = document.querySelector('nav button[data-tab="all"]'); if (all) all.remove(); }
     state.demos = data.demos;
     state.ratings = data.ratings.filter(function (r) { return TEAM.indexOf(r.who) > -1; }); // only the current listeners count
     state.months = data.months || {}; state.lastClosed = data.lastClosed || ''; state.flowStart = data.flowStart || '';
