@@ -5,7 +5,9 @@
  *    emails the label and sends the artist a confirmation.
  * 2. Serves the private Listening Room, where the team plays each track and
  *    rates its IZIKI fit (1–5 stars).
- * 3. On the 1st of every month, picks last month's best demo and emails it.
+ * 3. On the 1st of every month, closes last month: the 10 best tracks (rated by both
+ *    listeners) go to the private Top 10 panel for Mikkas; tracks not rated by both
+ *    move to the next month. Artists whose tracks are out get a kind "not this time" email.
  *
  * Files in this project: Code.gs (this file) and Room.html. See README.md.
  */
@@ -18,9 +20,15 @@ var CONFIG = {
   ROOM_URL: 'https://izikiglobal.github.io/demos/room.html', // Listening Room page (empty = serve it from Apps Script)
   NOTIFY_EMAIL: 'izikiteam@gmail.com',  // new-demo alerts + monthly pick (comma-separate for several)
   REPLY_TO: 'izikiteam@gmail.com',      // reply-to on the artist confirmation
-  TEAM: ['Danielle', 'Mikkas'],         // listeners in the Listening Room
-  TEAM_EMAILS: {},                      // personal alert address per listener, e.g. { Danielle: '…', Mikkas: '…' }
+  TEAM: ['Danielle', 'Furkan'],         // listeners in the Listening Room (they rate every new demo)
+  TEAM_EMAILS: {},                      // personal alert address per listener, e.g. { Danielle: '…', Furkan: '…' }
                                         // (filled in the live script only; keep personal emails out of GitHub)
+  TOP_URL: 'https://izikiglobal.github.io/demos/top.html', // private Top 10 panel
+  DECIDER: 'Mikkas',                    // decides on the monthly Top 10 (Sign / Ask for info / Pass)
+  TOP_EMAILS: {},                       // who gets the Top 10 panel, e.g. { Mikkas: '…', Danielle: '…' } (live script only)
+  TOP_SIZE: 10,
+  FLOW_START: '2026-12',                // Top 10 + carry-over + artist emails apply to demos from this month on
+  NEW_TRACK_WEEKS: 4,                   // "you're welcome to send a new track in N weeks" 
   SHEET_NAME: 'Demos',
   RATINGS_SHEET: 'Ratings',
   PICKS_SHEET: 'Demo of the month',
@@ -35,7 +43,7 @@ var HEADERS = [
   'Beatport', 'SoundCloud', 'Spotify', 'Instagram', 'Website',
   'Tracks', 'Listen link', 'Download link', 'Style',
   'BPM', 'Release type', 'Previous releases', 'Note', 'Found us via',
-  'Rights confirmed', 'No AI confirmed', 'Consent', 'Internal notes', 'ID', 'Bio'
+  'Rights confirmed', 'No AI confirmed', 'Consent', 'Internal notes', 'ID', 'Bio', 'Artist emailed'
 ];
 var RATING_HEADERS = ['Rated at', 'Demo ID', 'Track #', 'Track', 'Artist', 'Listener', 'IZIKI fit', 'Comment'];
 var PICK_HEADERS = ['Month', 'Demo ID', 'Artist', 'Track', 'IZIKI fit (avg)', 'Ratings', 'Listen link', 'Email'];
@@ -109,7 +117,8 @@ function doPost(e) {
 }
 
 // ---------- Listening Room API (called from room.html on GitHub Pages, or Room.html) ----------
-var ROOM_FNS = { roomData: roomData, rateTrack: rateTrack, setStatus: setStatus, saveNotes: saveNotes, kitData: kitData };
+var ROOM_FNS = { roomData: roomData, rateTrack: rateTrack, setStatus: setStatus, saveNotes: saveNotes, kitData: kitData,
+                 topData: topData, decideTrack: decideTrack };
 
 function roomApi_(d) {
   var fn = ROOM_FNS[d.action];
@@ -138,7 +147,8 @@ function roomData(key) {
     return { id: r['Demo ID'], track: Number(r['Track #']), who: r['Listener'],
              stars: Number(r['IZIKI fit']), comment: r['Comment'] };
   });
-  return JSON.stringify({ demos: demos.reverse(), ratings: ratings, team: CONFIG.TEAM });
+  return JSON.stringify({ demos: demos.reverse(), ratings: ratings, team: CONFIG.TEAM,
+                          months: poolMonths_(), lastClosed: lastClosed_(), flowStart: CONFIG.FLOW_START });
 }
 
 function rateTrack(key, who, id, trackNo, stars, comment) {
@@ -189,8 +199,11 @@ function saveNotes(key, id, text) {
 }
 
 // ---------- Demo of the month ----------
-/** Runs on the 1st of each month (trigger made by setup). Picks last month's best demo. */
-function monthlyPick() {
+/** Runs on the 1st of each month (trigger made by setup). Closes last month (see TOP 10 below). */
+function monthlyPick() { closeMonths(); }
+
+/** Old Top 5 email (before December 2026). Not used any more. */
+function oldTop5_() {
   var now = new Date();
   var start = new Date(now.getFullYear(), now.getMonth() - 1, 1);
   var end = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -730,5 +743,295 @@ function kitLinks() {
       '<p style="font:800 12px Arial,sans-serif;letter-spacing:.24em;color:#eda644;margin:0 0 14px">PRESS KITS</p>' +
       '<p><b>Send this to IZIKI artists</b> (private form, they paste links to their own files):<br><a href="' + form + '" style="color:#eda644">' + form + '</a></p>' +
       '<p><b>Your panel</b> (keep it in the team, bookmark it):<br><a href="' + panel + '" style="color:#eda644">' + panel + '</a></p></div>'
+  });
+}
+
+// =====================================================================
+// TOP 10 OF THE MONTH (from December 2026)
+// - Danielle and Furkan rate every track in the Listening Room.
+// - On the 1st, last month closes: tracks rated by both are ranked by their average;
+//   the 10 best go to the Top 10 panel (top.html) for Mikkas. Tracks not rated by both
+//   (or not rated at all) move to the next month and keep the ratings they have.
+// - Mikkas picks Sign / Ask for info (with a comment) / Pass. Nothing goes to the artist
+//   from Sign or Ask for info; Danielle gets an email with each decision.
+// - An artist gets the "not this time" email once every track they sent is out
+//   (rated by both and not in the Top 10, or Passed by Mikkas) and none of their tracks
+//   is Sign, Ask for info, or still waiting. Sent daily at 11:00, so a Pass can be
+//   changed until then.
+// =====================================================================
+var TOP_SHEET = 'Top 10';
+var TOP_HEADERS = ['Month', 'Rank', 'Demo ID', 'Track #', 'Track', 'Artist', 'Email', 'Style', 'Listen link',
+                   'IZIKI fit (avg)', 'Ratings', 'Decision', 'Decision comment', 'Decided at'];
+var MOVES_SHEET = 'Moved to next month';
+var MOVES_HEADERS = ['Moved at', 'Demo ID', 'Track #', 'Track', 'Artist', 'From', 'To', 'Ratings then'];
+var TOP_DECISIONS = ['Sign', 'Ask for info', 'Pass'];
+
+function topSheet_() { return tab_(TOP_SHEET, TOP_HEADERS); }
+function movesSheet_() { return tab_(MOVES_SHEET, MOVES_HEADERS); }
+
+function ym_(d) { return Utilities.formatDate(new Date(d), CONFIG.TIMEZONE, 'yyyy-MM'); }
+function nextYm_(m) { var p = m.split('-'); var d = new Date(Number(p[0]), Number(p[1]), 1); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2); }
+function prevYm_(m) { var p = m.split('-'); var d = new Date(Number(p[0]), Number(p[1]) - 2, 1); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2); }
+function monthName_(m) { var p = m.split('-'); return Utilities.formatDate(new Date(Number(p[0]), Number(p[1]) - 1, 15), CONFIG.TIMEZONE, 'MMMM yyyy'); }
+
+/** Last month that has been closed ("yyyy-MM"). Starts just before FLOW_START. */
+function lastClosed_() {
+  return PropertiesService.getScriptProperties().getProperty('LAST_CLOSED') || prevYm_(CONFIG.FLOW_START);
+}
+
+/** Month pool each track is in: { "IZK-…#1": "2026-12" }. Received month, unless moved on. */
+function poolMonths_() {
+  var out = {};
+  rows_(sheet_()).forEach(function (r) {
+    if (!r['ID']) return;
+    var m = ym_(r['Received']);
+    tracks_(r).forEach(function (t) { out[r['ID'] + '#' + t.n] = m; });
+  });
+  rows_(movesSheet_()).forEach(function (r) { out[r['Demo ID'] + '#' + Number(r['Track #'])] = String(r['To']); });
+  return out;
+}
+
+/** Ratings by the current listeners only: { "IZK-…#1": { Danielle: {stars, comment}, Furkan: … } } */
+function teamRatings_() {
+  var out = {};
+  rows_(ratingsSheet_()).forEach(function (r) {
+    if (CONFIG.TEAM.indexOf(r['Listener']) < 0) return;
+    var k = r['Demo ID'] + '#' + Number(r['Track #']);
+    (out[k] = out[k] || {})[r['Listener']] = { stars: Number(r['IZIKI fit']), comment: String(r['Comment'] || '') };
+  });
+  return out;
+}
+
+/** Closes every month up to last month that is still open. Runs on the 1st (monthlyPick). */
+function closeMonths() {
+  var lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    var target = prevYm_(ym_(new Date()));
+    while (lastClosed_() < target) closeMonth_(nextYm_(lastClosed_()));
+  } finally { lock.releaseLock(); }
+  sendArtistEmails();
+}
+
+function closeMonth_(m) {
+  var pools = poolMonths_(), rated = teamRatings_(), demos = {};
+  rows_(sheet_()).forEach(function (r) { if (r['ID']) demos[r['ID']] = r; });
+  var ranked = [], moved = [];
+  Object.keys(pools).forEach(function (k) {
+    if (pools[k] !== m) return;
+    var id = k.split('#')[0], n = Number(k.split('#')[1]), d = demos[id];
+    if (!d) return;
+    var t = tracks_(d)[n - 1] || {}, rs = rated[k] || {};
+    var who = CONFIG.TEAM.filter(function (p) { return rs[p]; });
+    var item = { id: id, n: n, d: d, t: t, rs: rs, who: who };
+    if (who.length >= CONFIG.TEAM.length) {
+      item.avg = who.reduce(function (s, p) { return s + rs[p].stars; }, 0) / who.length;
+      ranked.push(item);
+    } else moved.push(item);
+  });
+  ranked.sort(function (a, b) { return (b.avg - a.avg) || (new Date(a.d['Received']) - new Date(b.d['Received'])); });
+  var top = ranked.slice(0, CONFIG.TOP_SIZE), next = nextYm_(m);
+
+  var ts = topSheet_();
+  top.forEach(function (x, i) {
+    ts.appendRow([m, i + 1, x.id, x.n, x.t.title, x.d['Artist'], x.d['Email'], x.t.style, x.t.url,
+                  Math.round(x.avg * 10) / 10, ratingText_(x.rs), '', '', '']);
+  });
+  var ms = movesSheet_();
+  moved.forEach(function (x) {
+    ms.appendRow([new Date(), x.id, x.n, x.t.title, x.d['Artist'], m, next, ratingText_(x.rs) || 'none']);
+  });
+  PropertiesService.getScriptProperties().setProperty('LAST_CLOSED', m);
+  topReadyEmail_(m, top, ranked.length - top.length, moved.length);
+}
+
+function ratingText_(rs) {
+  return CONFIG.TEAM.filter(function (p) { return rs[p]; }).map(function (p) { return p + ' ' + rs[p].stars; }).join(', ');
+}
+
+/** Monthly email to Mikkas and Danielle with their own Top 10 panel link. */
+function topReadyEmail_(m, top, outCount, movedCount) {
+  var name = monthName_(m);
+  var list = top.map(function (x, i) {
+    return '<p style="margin:6px 0"><b>' + (i + 1) + '. ' + esc_(x.t.title) + '</b> · ' + esc_(x.d['Artist']) +
+           ' <span style="color:#9a8a72">· ' + x.avg.toFixed(1) + ' ★</span></p>';
+  }).join('');
+  var extra = '<p style="color:#9a8a72;font-size:13px">' + movedCount + ' track' + (movedCount === 1 ? '' : 's') +
+    ' not rated by both moved to ' + esc_(monthName_(nextYm_(m))) + '. ' + outCount + ' rated track' +
+    (outCount === 1 ? '' : 's') + ' didn\'t make the top ' + CONFIG.TOP_SIZE + '.</p>';
+  topLinks_().forEach(function (l) {
+    if (!l.email) return;
+    var ask = l.who === CONFIG.DECIDER
+      ? '<p>The ' + esc_(name) + ' top ' + CONFIG.TOP_SIZE + ' is ready for you. For each track, choose <b>Sign</b>, <b>Ask for info</b> or <b>Pass</b>. Nothing is sent to the artist when you decide; Danielle follows up.</p>'
+      : '<p>The ' + esc_(name) + ' top ' + CONFIG.TOP_SIZE + ' is ready. ' + esc_(CONFIG.DECIDER) + ' has been asked to decide.</p>';
+    MailApp.sendEmail({ to: l.email, name: CONFIG.LABEL_NAME,
+      subject: 'IZIKI · Top ' + CONFIG.TOP_SIZE + ' of ' + name + (l.who === CONFIG.DECIDER ? ' · your decision' : ''),
+      htmlBody: '<div style="font-family:Georgia,serif;color:#2b2522;line-height:1.55">' +
+        '<p style="font:800 12px Arial,sans-serif;letter-spacing:.2em;color:#ea6356">TOP ' + CONFIG.TOP_SIZE + ' · ' + esc_(name.toUpperCase()) + '</p>' +
+        '<p>Hi ' + esc_(l.who) + ',</p>' + (top.length ? ask + list : '<p>No tracks were rated by both listeners in ' + esc_(name) + ', so there is no top ' + CONFIG.TOP_SIZE + ' this month.</p>') + extra +
+        (top.length ? '<p><a href="' + esc_(l.url) + '" style="font:800 16px Arial,sans-serif;color:#ea6356">Open the Top ' + CONFIG.TOP_SIZE + ' →</a></p>' : '') + '</div>' });
+  });
+}
+
+// ---------- Top 10 panel API ----------
+function topKey_() {
+  var p = PropertiesService.getScriptProperties(), k = p.getProperty('TOP_KEY');
+  if (!k) { k = Utilities.getUuid().replace(/-/g, ''); p.setProperty('TOP_KEY', k); }
+  return k;
+}
+function checkTopKey_(key) { if (!key || key !== topKey_()) throw new Error('Not allowed'); }
+
+function topLinks_() {
+  return Object.keys(CONFIG.TOP_EMAILS || {}).map(function (who) {
+    return { who: who, email: CONFIG.TOP_EMAILS[who],
+             url: CONFIG.TOP_URL + '?key=' + topKey_() + '&who=' + encodeURIComponent(who) };
+  });
+}
+
+/** Everything the Top 10 panel shows: closed months with their top tracks and decisions. */
+function topData(key) {
+  checkTopKey_(key);
+  var demos = {}, rated = teamRatings_();
+  rows_(sheet_()).forEach(function (r) { if (r['ID']) demos[r['ID']] = r; });
+  var items = rows_(topSheet_()).map(function (r, i) {
+    var d = demos[r['Demo ID']] || {}, n = Number(r['Track #']), t = tracks_(d)[n - 1] || {};
+    var rs = rated[r['Demo ID'] + '#' + n] || {};
+    return { row: i + 2, month: String(r['Month']), rank: Number(r['Rank']), id: r['Demo ID'], n: n,
+             title: r['Track'], artist: r['Artist'], style: r['Style'], bpm: t.bpm || '', url: r['Listen link'],
+             avg: Number(r['IZIKI fit (avg)']),
+             ratings: CONFIG.TEAM.filter(function (p) { return rs[p]; }).map(function (p) { return { who: p, stars: rs[p].stars, comment: rs[p].comment }; }),
+             decision: r['Decision'] || '', comment: r['Decision comment'] || '', decidedAt: iso_(r['Decided at']),
+             emailed: !!d['Artist emailed'] };
+  });
+  return JSON.stringify({ items: items, decider: CONFIG.DECIDER, size: CONFIG.TOP_SIZE });
+}
+
+/** Mikkas's decision on one Top 10 track. Emails Danielle; never emails the artist directly. */
+function decideTrack(key, who, row, decision, comment) {
+  checkTopKey_(key);
+  if (who !== CONFIG.DECIDER) throw new Error('Only ' + CONFIG.DECIDER + ' can decide here');
+  if (TOP_DECISIONS.indexOf(decision) < 0) throw new Error('Unknown decision');
+  comment = s_(comment);
+  if (decision === 'Ask for info' && !comment) throw new Error('Please write what you want to know');
+  var sh = topSheet_(); row = Number(row);
+  if (!(row >= 2 && row <= sh.getLastRow())) throw new Error('Track not found');
+  var c = TOP_HEADERS.indexOf('Decision') + 1;
+  sh.getRange(row, c, 1, 3).setValues([[decision, comment, new Date()]]);
+  var r = sh.getRange(row, 1, 1, TOP_HEADERS.length).getValues()[0], o = {};
+  TOP_HEADERS.forEach(function (h, i) { o[h] = r[i]; });
+  decisionEmail_(o, decision, comment);
+  return true;
+}
+
+function decisionEmail_(o, decision, comment) {
+  var to = [];
+  Object.keys(CONFIG.TOP_EMAILS || {}).forEach(function (w) { if (w !== CONFIG.DECIDER && CONFIG.TOP_EMAILS[w]) to.push(CONFIG.TOP_EMAILS[w]); });
+  if (!to.length) to.push(CONFIG.NOTIFY_EMAIL);
+  var what = decision === 'Pass' ? 'The artist gets the "not this time" email at the next 11:00 run, unless ' + esc_(CONFIG.DECIDER) + ' changes the decision before then (or another of their tracks is still in play).'
+           : 'Nothing has been sent to the artist. Over to you.';
+  MailApp.sendEmail({ to: to.join(','), name: CONFIG.LABEL_NAME, replyTo: CONFIG.NOTIFY_EMAIL,
+    subject: 'IZIKI · ' + CONFIG.DECIDER + ': ' + decision + ' · ' + o['Track'] + ' — ' + o['Artist'],
+    htmlBody: '<div style="font-family:Georgia,serif;color:#2b2522;line-height:1.55">' +
+      '<p style="font:800 12px Arial,sans-serif;letter-spacing:.2em;color:#ea6356">' + esc_(decision.toUpperCase()) + ' · TOP ' + CONFIG.TOP_SIZE + ' ' + esc_(monthName_(String(o['Month'])).toUpperCase()) + ' #' + o['Rank'] + '</p>' +
+      '<p style="font:800 18px Arial,sans-serif;margin:0">' + esc_(o['Track']) + '</p><p style="margin:2px 0 12px">' + esc_(o['Artist']) +
+      ' · <a href="mailto:' + esc_(o['Email']) + '">' + esc_(o['Email']) + '</a> · <a href="' + esc_(o['Listen link']) + '">▶ Listen</a></p>' +
+      (comment ? '<p><b>' + esc_(CONFIG.DECIDER) + ' wrote:</b><br>' + esc_(comment).replace(/\n/g, '<br>') + '</p>' : '') +
+      '<p style="color:#9a8a72;font-size:13px">' + what + '</p></div>' });
+}
+
+// ---------- "not this time" email to artists ----------
+/** Daily at 11:00 (and right after a month closes). */
+function sendArtistEmails() {
+  var lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    var closed = lastClosed_(), pools = poolMonths_(), sh = sheet_(), rows = rows_(sh);
+    var top = {};
+    rows_(topSheet_()).forEach(function (r) { top[r['Demo ID'] + '#' + Number(r['Track #'])] = String(r['Decision'] || ''); });
+    var bySender = {};
+    rows.forEach(function (r, i) {
+      if (!r['ID'] || ym_(r['Received']) < CONFIG.FLOW_START) return;
+      var e = String(r['Email'] || '').toLowerCase(); if (!e) return;
+      (bySender[e] = bySender[e] || []).push({ r: r, rowNum: i + 2 });
+    });
+    var col = HEADERS.indexOf('Artist emailed') + 1, sent = 0;
+    Object.keys(bySender).forEach(function (email) {
+      var list = bySender[email], blocked = false, due = [];
+      list.forEach(function (x) {
+        var states = tracks_(x.r).map(function (t) { return trackOutcome_(x.r['ID'] + '#' + t.n, pools, top, closed); });
+        if (states.some(function (s) { return s !== 'out'; })) blocked = true;
+        else if (!x.r['Artist emailed']) due.push(x);
+      });
+      if (blocked || !due.length) return;
+      var titles = [];
+      due.forEach(function (x) { tracks_(x.r).forEach(function (t) { if (t.title) titles.push(t.title); }); });
+      notThisTimeEmail_(email, due[0].r['Artist'], titles);
+      due.forEach(function (x) { sh.getRange(x.rowNum, col).setValue(new Date()); });
+      sent++;
+    });
+    console.log('Artist emails sent: ' + sent);
+  } finally { lock.releaseLock(); }
+}
+
+/** 'out' (can be told), 'keep' (Sign / Ask for info) or 'wait' (still being rated or decided). */
+function trackOutcome_(k, pools, top, closed) {
+  var m = pools[k];
+  if (!m || m > closed) return 'wait';
+  if (k in top) return top[k] === 'Pass' ? 'out' : top[k] ? 'keep' : 'wait';
+  return 'out'; // its month closed, it was rated by both and missed the top 10
+}
+
+function notThisTimeEmail_(to, artist, titles) {
+  var q = titles.map(function (t) { return '“' + esc_(t) + '”'; });
+  var names = q.length > 1 ? q.slice(0, -1).join(', ') + ' and ' + q[q.length - 1] : q[0] || 'your demo';
+  MailApp.sendEmail({
+    to: to, replyTo: CONFIG.REPLY_TO, name: CONFIG.LABEL_NAME,
+    subject: 'Your demo for ' + CONFIG.LABEL_NAME,
+    htmlBody:
+      '<div style="background:#2b2522;padding:36px 28px;font-family:Georgia,serif;color:#f3e6cc;line-height:1.6">' +
+      '<p style="font:800 14px Arial,sans-serif;letter-spacing:.32em;margin:0 0 24px">IZIKI</p>' +
+      '<p>Hi ' + esc_(artist) + ',</p>' +
+      '<p>Thank you for sending us ' + names + '. We listened to ' + (q.length > 1 ? 'them' : 'it') +
+      ' carefully, and we\'ve decided not to take ' + (q.length > 1 ? 'them' : 'it') + ' further this time.</p>' +
+      '<p>Please don\'t let that stop you. You\'re welcome to send us a new track in ' + CONFIG.NEW_TRACK_WEEKS +
+      ' weeks through the same form: <a href="https://izikiglobal.github.io/demos/" style="color:#eda644">izikiglobal.github.io/demos</a></p>' +
+      '<p>Keep making music, and we hope to hear from you again.</p>' +
+      '<p style="margin-top:24px">IZIKI<br><span style="color:#c9b79a;font-size:13px">Iziki Team · @izikiglobal</span></p></div>'
+  });
+}
+
+// ---------- one-time setup for the Top 10 (run from the editor) ----------
+/** Run once: makes the tabs, the daily artist-email trigger and the Top 10 key. */
+function setupTop10() {
+  topSheet_(); movesSheet_(); sheet_(); topKey_();
+  if (!PropertiesService.getScriptProperties().getProperty('LAST_CLOSED'))
+    PropertiesService.getScriptProperties().setProperty('LAST_CLOSED', prevYm_(CONFIG.FLOW_START));
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'sendArtistEmails') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('sendArtistEmails').timeBased().everyDays(1).atHour(11).inTimezone(CONFIG.TIMEZONE).create();
+  Logger.log('Top 10 links:\n' + topLinks_().map(function (l) { return l.who + ': ' + l.url; }).join('\n'));
+}
+
+/** Emails the new links: Furkan's Listening Room, and the Top 10 panel for Mikkas and Danielle. */
+function sendNewLinks() {
+  roomLinks_().forEach(function (l) {
+    if (l.who !== 'Furkan') return;
+    var to = (CONFIG.TEAM_EMAILS || {})[l.who]; if (!to) return;
+    MailApp.sendEmail({ to: to, name: CONFIG.LABEL_NAME, subject: 'IZIKI · Your Listening Room link',
+      htmlBody: '<div style="font-family:Georgia,serif;color:#2b2522;line-height:1.55"><p>Hi ' + esc_(l.who) + ',</p>' +
+        '<p>Welcome to the IZIKI Listening Room. Every demo that comes in lands here: play each track, give it 1–5 stars for IZIKI fit and press <b>Save rating</b>. Danielle rates too; you only see each other\'s score after you\'ve rated.</p>' +
+        '<p>On the 1st of each month, the 10 best tracks rated by both of you go to the next round. Tracks still waiting for a rating move on to the next month.</p>' +
+        '<p><a href="' + esc_(l.url) + '" style="font:800 16px Arial,sans-serif;color:#ea6356">Open my Listening Room →</a></p>' +
+        '<p style="color:#9a8a72;font-size:13px">This link is personal. Please bookmark it and don\'t share it. Every new demo email also has it at the bottom.</p></div>' });
+  });
+  topLinks_().forEach(function (l) {
+    if (!l.email) return;
+    var body = l.who === CONFIG.DECIDER
+      ? '<p>This is your private IZIKI Top ' + CONFIG.TOP_SIZE + ' page. On the 1st of each month it shows the ' + CONFIG.TOP_SIZE + ' best tracks of the month before, and you\'ll get an email asking you to decide.</p>' +
+        '<p>For each track choose <b>Sign</b>, <b>Ask for info</b> (write what you want to know) or <b>Pass</b>. Your decision isn\'t sent to the artist; Danielle gets it and follows up. A Pass lets the system send the artist a kind "not this time" email (sent at 11:00 each day).</p>'
+      : '<p>This is your view of the IZIKI Top ' + CONFIG.TOP_SIZE + ' page, where ' + esc_(CONFIG.DECIDER) + ' decides on the best tracks each month. You\'ll get an email for every decision.</p>';
+    MailApp.sendEmail({ to: l.email, name: CONFIG.LABEL_NAME, subject: 'IZIKI · Your Top ' + CONFIG.TOP_SIZE + ' link',
+      htmlBody: '<div style="font-family:Georgia,serif;color:#2b2522;line-height:1.55"><p>Hi ' + esc_(l.who) + ',</p>' + body +
+        '<p><a href="' + esc_(l.url) + '" style="font:800 16px Arial,sans-serif;color:#ea6356">Open the Top ' + CONFIG.TOP_SIZE + ' →</a></p>' +
+        '<p style="color:#9a8a72;font-size:13px">This link is personal. Please bookmark it and don\'t share it.</p></div>' });
   });
 }
