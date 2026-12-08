@@ -88,7 +88,7 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
 .actions .btn{font-size:.82rem;padding:6px 12px;min-height:34px}
 .actions .btn.cur{border-color:var(--marigold);color:var(--marigold)}
 .tstat{font-family:var(--display);font-weight:800;font-size:.68rem;letter-spacing:.12em;text-transform:uppercase;padding:2px 9px;border-radius:999px;border:1.5px solid currentColor;color:var(--muted);vertical-align:middle;margin-left:10px;white-space:nowrap}
-.tstat.part{color:var(--peri)} .tstat.done{color:var(--leaf)}
+.tstat.part{color:var(--peri)} .tstat.done{color:var(--leaf)} .tstat.moved{color:var(--coral)}
 .pill.p-New{color:var(--muted)} .pill.p-Listening{color:var(--peri)} .pill.p-Rated{color:var(--leaf)}
 .pill.p-Shortlist,.pill.p-Offer\ sent{color:var(--coral)} .pill.p-Signed{color:var(--leaf)} .pill.p-Pass{color:var(--dim)}
 .rank .acts{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:4px}
@@ -130,7 +130,7 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
   <nav id="tabs" hidden>
     <button data-tab="todo" aria-pressed="true">To rate <span class="count" id="cTodo"></span></button>
     <button data-tab="all" aria-pressed="false">All demos <span class="count" id="cAll"></span></button>
-    <button data-tab="month" aria-pressed="false">Top 5 of the month</button>
+    <button data-tab="month" aria-pressed="false">This month</button>
   </nav>
   <main id="main"><p class="loading">Loading demos…</p></main>
 </div>
@@ -141,10 +141,10 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
   var API = 'https://script.google.com/macros/s/AKfycbxOmxWGdCOJngU6kRlQCkOjVnzOiRyahI5gNTlr5c0PnpCryRTo3Fa3QsWqenX5Hw9A/exec';
   var params = new URLSearchParams(location.search);
   var KEY = params.get('key') || '', WHO = params.get('who') || '', BASE = location.pathname;
-  var TEAM = ['Danielle', 'Mikkas'];
+  var TEAM = ['Danielle', 'Furkan'];
   if (TEAM.indexOf(WHO) < 0) WHO = '';
   var DECISIONS = ['Shortlist', 'Offer sent', 'Signed', 'Pass'];
-  var state = { demos: [], ratings: [], tab: 'todo', month: null };
+  var state = { demos: [], ratings: [], tab: 'todo', months: {}, lastClosed: '', flowStart: '' };
   var main = document.getElementById('main');
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -200,6 +200,12 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
     var d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   }
   function ym(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2); }
+  function nextYm(m) { var p = m.split('-'); return ym(new Date(Number(p[0]), Number(p[1]), 1)); }
+  function monthLabel(m, short) { var p = m.split('-'); return new Date(Number(p[0]), Number(p[1]) - 1, 15).toLocaleDateString('en-GB', short ? { month: 'long' } : { month: 'long', year: 'numeric' }); }
+  // Month pool a track is in (its received month, or a later one if it was moved on unrated)
+  function poolOf(d, n) { return state.months[d.id + '#' + n] || ym(new Date(d.received)); }
+  function isOpen(d, n) { var m = poolOf(d, n); return m >= state.flowStart && m > state.lastClosed; }
+  function openMonth() { return nextYm(state.lastClosed); }
 
   function player(url) {
     if (!url) return '';
@@ -284,8 +290,9 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
     var p = player(t.url), ts = trackState(d.id, t.n), avg = trackAvg(d.id, t.n);
     var waiting = TEAM.filter(function (x) { return !ratingOf(d.id, t.n, x); });
     var tlabel = ts === 'none' ? 'Not rated yet' : ts === 'done' ? 'Rated by both · ' + avg.avg.toFixed(1) + ' ★' : 'Waiting for ' + waiting.join(' & ');
+    var pm = poolOf(d, t.n), moved = pm !== ym(new Date(d.received)) ? '<span class="tstat moved">Moved to ' + esc(monthLabel(pm, true)) + '</span>' : '';
     return '<div class="track" data-id="' + esc(d.id) + '" data-n="' + t.n + '" data-val="' + s + '">' +
-      '<h3>' + esc(t.title) + '<span class="tstat ' + ts + '">' + esc(tlabel) + '</span><small>' + esc([t.style, t.bpm ? t.bpm + ' BPM' : ''].filter(Boolean).join(' · ')) + '</small></h3>' +
+      '<h3>' + esc(t.title) + '<span class="tstat ' + ts + '">' + esc(tlabel) + '</span>' + moved + '<small>' + esc([t.style, t.bpm ? t.bpm + ' BPM' : ''].filter(Boolean).join(' · ')) + '</small></h3>' +
       (p ? '<div class="player">' + p + '</div>' : '') +
       '<div><a class="btn" href="' + esc(t.url) + '" target="_blank" rel="noopener">Open link ↗</a></div>' +
       '<div class="rate"><span class="label">IZIKI fit</span><span class="stars" role="group" aria-label="IZIKI fit">' + btns + '</span>' +
@@ -313,7 +320,7 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
 
   function isTodo(d) {
     if (d.status === 'Pass' || d.status === 'Signed') return false;
-    return d.tracks.some(function (t) { return !ratingOf(d.id, t.n, WHO); });
+    return d.tracks.some(function (t) { return isOpen(d, t.n) && !ratingOf(d.id, t.n, WHO); });
   }
 
   function render() {
@@ -327,41 +334,38 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
       '<p class="empty">' + (state.tab === 'todo' ? 'All caught up. Nothing left to rate.' : 'No demos yet.') + '</p>';
   }
 
+  // Live view of the open month: the top 10 so far (rated by both) and what still needs a rating.
   function renderMonth() {
-    var cur = state.month || new Date();
-    var key = ym(cur);
-    var rows = [];
+    var m = openMonth(), rated = [], waiting = [];
     state.demos.forEach(function (d) {
-      if (ym(new Date(d.received)) !== key) return;
       d.tracks.forEach(function (t) {
-        var a = trackAvg(d.id, t.n);
-        if (a) rows.push({ d: d, t: t, avg: a.avg, count: a.count, full: a.count >= TEAM.length });
+        if (poolOf(d, t.n) !== m) return;
+        var a = trackAvg(d.id, t.n), st = trackState(d.id, t.n);
+        if (st === 'done') rated.push({ d: d, t: t, avg: a.avg });
+        else waiting.push({ d: d, t: t, st: st });
       });
     });
-    rows.sort(function (a, b) { return (b.full - a.full) || (b.avg - a.avg) || (b.count - a.count) || (new Date(a.d.received) - new Date(b.d.received)); });
-    var label = cur.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
-    var now = new Date(), isCurrent = key === ym(now);
+    rated.sort(function (a, b) { return (b.avg - a.avg) || (new Date(a.d.received) - new Date(b.d.received)); });
+    var label = monthLabel(m), nextL = monthLabel(nextYm(m), true);
     main.innerHTML =
-      '<div class="month-nav"><button class="btn" data-m="-1" aria-label="Previous month">←</button><h2>' + esc(label) + '</h2>' +
-      '<button class="btn" data-m="1" aria-label="Next month"' + (isCurrent ? ' disabled' : '') + '>→</button></div>' +
-      '<p class="meta" style="margin:-6px 0 18px">' + (isCurrent ?
-        'Live ranking. On the 1st the top 5 are picked automatically and emailed to the team. Decisions (shortlist, contact the artist, sign, pass) open here when the month closes.' :
-        'Final ranking for ' + esc(label) + '. Decide on the top 5.') + ' Tracks rated by both of you rank first.</p>' +
-      (rows.length ? '<div class="sec first">' + (isCurrent ? 'Top 5 so far' : 'Top 5 of ' + esc(label)) + '</div>' +
-        rows.slice(0, 5).map(function (r, i) { return rankHtml(r, i, true); }).join('') +
-        (rows.length > 5 ? '<div class="sec">Rest of the ranking</div>' + rows.slice(5).map(function (r, i) { return rankHtml(r, i + 5, false); }).join('') : '')
-        : '<p class="empty">No rated tracks for this month yet.</p>');
+      '<div class="month-nav"><h2>' + esc(label) + '</h2></div>' +
+      '<p class="meta" style="margin:-6px 0 18px">Live ranking. When the month ends, the 10 best tracks rated by both of you go to the next round. ' +
+      'Tracks that aren\'t rated by both by then move to ' + esc(nextL) + ' and keep their ratings.</p>' +
+      (rated.length ? '<div class="sec first">Top 10 so far</div>' + rated.slice(0, 10).map(function (r, i) { return rankHtml(r, i, true); }).join('') +
+        (rated.length > 10 ? '<div class="sec">Rated, outside the top 10 so far</div>' + rated.slice(10).map(function (r, i) { return rankHtml(r, i + 10, false); }).join('') : '')
+        : '<p class="empty">No tracks rated by both of you yet this month.</p>') +
+      (waiting.length ? '<div class="sec">Waiting for ratings · ' + waiting.length + '</div>' + waiting.map(function (w) {
+        var who = TEAM.filter(function (p) { return !ratingOf(w.d.id, w.t.n, p); });
+        return '<div class="rank"><div class="n">·</div><div><div class="t">' + esc(w.t.title) + '</div><div class="a">' + esc(w.d.artist) +
+          ' · <a href="' + esc(w.t.url) + '" target="_blank" rel="noopener">Listen</a></div></div>' +
+          '<div class="sc"><small>Waiting for ' + esc(who.join(' & ')) + '</small></div></div>';
+      }).join('') : '');
 
     function rankHtml(r, i, top) {
-      var medal = ['1st', '2nd', '3rd', '4th', '5th'][i];
       return '<div class="rank' + (top ? ' top' : '') + '"><div class="n">' + (i + 1) + '</div><div>' +
-        (top ? '<div class="crown">' + (isCurrent ? medal + ' so far' : medal + ' of the month') + '</div>' : '') +
         '<div class="t">' + esc(r.t.title) + '</div><div class="a">' + esc(r.d.artist) + ' · ' + esc(r.t.style) +
         ' · <a href="' + esc(r.t.url) + '" target="_blank" rel="noopener">Listen</a></div></div>' +
-        '<div class="sc">' + stars(r.avg) + ' ' + r.avg.toFixed(1) + '<small>' + r.count + ' of ' + TEAM.length + ' rated</small></div>' +
-        (top && !isCurrent && r.full ? '<div class="acts" data-id="' + esc(r.d.id) + '"><span class="label">Decision</span>' + DECISIONS.map(function (s) {
-          return '<button type="button" class="btn' + (r.d.status === s ? ' cur' : '') + '" data-status="' + esc(s) + '">' + esc(statusName(s)) + '</button>';
-        }).join('') + '</div>' : '') + '</div>';
+        '<div class="sc">' + stars(r.avg) + ' ' + r.avg.toFixed(1) + '<small>rated by both</small></div></div>';
     }
   }
 
@@ -372,9 +376,6 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
   });
 
   main.addEventListener('click', function (e) {
-    var m = e.target.closest('button[data-m]');
-    if (m) { var c = state.month || new Date(); state.month = new Date(c.getFullYear(), c.getMonth() + Number(m.dataset.m), 1); renderMonth(); return; }
-
     var star = e.target.closest('button[data-star]');
     if (star) {
       var tr = star.closest('.track'), val = Number(star.dataset.star);
@@ -446,7 +447,9 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
 
   run('roomData', KEY).then(function (json) {
     var data = JSON.parse(json);
-    state.demos = data.demos; state.ratings = data.ratings;
+    state.demos = data.demos;
+    state.ratings = data.ratings.filter(function (r) { return TEAM.indexOf(r.who) > -1; }); // only the current listeners count
+    state.months = data.months || {}; state.lastClosed = data.lastClosed || ''; state.flowStart = data.flowStart || '';
     render();
   }).catch(function (err) { main.innerHTML = '<p class="empty err">Could not load demos. ' + esc(err && err.message) + '</p>'; });
 })();
