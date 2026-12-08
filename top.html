@@ -224,7 +224,7 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
     var result = t.decision
       ? '<div class="result"><b>' + esc(state.decider) + ': ' + esc(t.decision) + '</b>' + (t.comment ? ' · <q>' + esc(t.comment) + '</q>' : '') +
         (t.decision === 'Pass' ? (t.emailed ? ' · artist has had the "not this time" email' : ' · the artist gets the "not this time" email at the next 11:00 run (if none of their other tracks is still in play)') : ' · nothing sent to the artist') + '</div>'
-      : (canDecide() ? '' : '<div class="result">Waiting for ' + esc(state.decider) + '\'s decision.</div>');
+      : (canDecide() ? '' : '<div class="result">No decision yet.</div>');
     var rs = t.ratings.map(function (r) { return '<b>' + esc(r.who) + '</b> ' + stars(r.stars) + (r.comment ? ' · “' + esc(r.comment) + '”' : ''); }).join(' &nbsp;·&nbsp; ');
     return '<article class="tt' + (t.decision ? ' d-' + esc(t.decision) : '') + '" data-row="' + t.row + '">' +
       '<div class="top"><div class="n">' + t.rank + '</div><div><h2>' + esc(t.title) + '</h2><div class="a">' + esc([t.artist, t.style, t.bpm ? t.bpm + ' BPM' : ''].filter(Boolean).join(' · ')) + '</div></div>' +
@@ -245,7 +245,7 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
       '<p class="meta" style="margin:-6px 0 20px">' + (list.length < state.size ? 'The ' + list.length + ' best tracks' : 'The ' + state.size + ' best tracks') +
       ' of ' + esc(monthLabel(m)) + ', rated by Danielle and Furkan. ' +
       (canDecide() ? (open ? open + ' still need your decision. ' : 'All decided, thank you. ') + 'Nothing you choose here is sent to the artist; Danielle gets each decision and follows up. Only a Pass lets the system send the artist a kind "not this time" email, at 11:00 each day, so you can still change it until then.'
-                   : (open ? open + ' waiting for ' + esc(state.decider) + '.' : 'All decided.')) + '</p>' +
+                   : (open ? open + ' still open.' : 'All decided.')) + '</p>' +
       list.map(itemHtml).join('');
     hydrateSoundCloud(main);
   }
@@ -289,7 +289,7 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
     var ms = {}; data.items.forEach(function (t) { ms[t.month] = 1; });
     state.months = Object.keys(ms).sort().reverse();
     if (['Mikkas', 'Danielle'].indexOf(WHO) < 0 && WHO !== state.decider) WHO = 'Danielle';
-    document.getElementById('whoLine').innerHTML = canDecide() ? 'Deciding as <b>' + esc(WHO) + '</b>' : 'Viewing as <b>' + esc(WHO) + '</b> · ' + esc(state.decider) + ' decides';
+    document.getElementById('whoLine').innerHTML = 'Listening as <b>' + esc(WHO) + '</b>';
     render();
   }).catch(function (err) {
     main.innerHTML = '<p class="empty err">' + (/Not allowed/.test(err && err.message) ? 'This link is not valid. Use the link from the Top 10 email.' : 'Could not load the top 10. ' + esc(err && err.message)) + '</p>';
