@@ -142,6 +142,7 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
   var params = new URLSearchParams(location.search);
   var KEY = params.get('key') || '', WHO = params.get('who') || '', BASE = location.pathname;
   var TEAM = ['Danielle', 'Furkan'];
+  var FULL_VIEW = ['Danielle']; // only these listeners see the "All demos" tab
   if (TEAM.indexOf(WHO) < 0) WHO = '';
   var DECISIONS = ['Shortlist', 'Offer sent', 'Signed', 'Pass'];
   var state = { demos: [], ratings: [], tab: 'todo', months: {}, lastClosed: '', flowStart: '' };
@@ -168,6 +169,7 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
   }
   document.getElementById('whoLine').innerHTML = 'Listening as <b>' + esc(WHO) + '</b>';
   document.getElementById('tabs').hidden = false;
+  if (FULL_VIEW.indexOf(WHO) < 0) document.querySelector('nav button[data-tab="all"]').remove();
 
   // ----- helpers -----
   function ratingOf(id, n, who) {
@@ -326,7 +328,7 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
   function render() {
     var todo = state.demos.filter(isTodo);
     document.getElementById('cTodo').textContent = todo.length;
-    document.getElementById('cAll').textContent = state.demos.length;
+    var cAll = document.getElementById('cAll'); if (cAll) cAll.textContent = state.demos.length;
     document.querySelectorAll('nav button').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.tab === state.tab); });
     if (state.tab === 'month') return renderMonth();
     var list = state.tab === 'todo' ? todo : state.demos;
