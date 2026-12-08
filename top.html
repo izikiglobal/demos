@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#2b2522">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<title>IZIKI · Top 10</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Figtree:ital,wght@0,400;0,700;0,800;1,400&display=swap">
+<style>
+:root{
+  color-scheme:dark;
+  --ground:#2b2522; --ground-2:#36302b; --field:#231e1b;
+  --ink:#f3e6cc; --muted:#c9b79a; --dim:#8a7b67;
+  --marigold:#eda644; --coral:#ea6356; --leaf:#8fc06a; --peri:#7d7cc0;
+  --line:#4a413a;
+  --head:"Anton","Arial Narrow","Helvetica Neue",sans-serif;
+  --display:"Figtree",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --body:"Figtree",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font-family:var(--body);font-size:1rem;line-height:1.55}
+a{color:var(--marigold)}
+.wrap{max-width:980px;margin:0 auto;padding:32px 18px 80px}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:14px;margin-bottom:26px}
+.wordmark{font-family:var(--display);font-weight:800;letter-spacing:.32em;font-size:.95rem;display:inline-flex;align-items:center;gap:10px}
+.wordmark::before{content:"";width:13px;height:13px;background:var(--coral);clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)}
+h1{font-family:var(--head);font-weight:400;text-transform:uppercase;letter-spacing:.01em;font-size:clamp(2rem,5vw,3rem);line-height:1;margin:10px 0 0}
+h1 span{color:var(--coral)}
+.who{font-family:var(--display);font-size:.9rem;color:var(--muted)}
+.who b{color:var(--marigold)}
+
+nav{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 26px;border-bottom:1px solid var(--line);padding-bottom:16px}
+nav button,.btn{font-family:var(--display);font-weight:400;font-size:.9rem;color:var(--muted);background:none;border:1.5px solid var(--line);border-radius:999px;padding:8px 16px;cursor:pointer;min-height:40px}
+nav button[aria-pressed=true]{background:var(--marigold);border-color:var(--marigold);color:var(--ground);font-weight:800}
+nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
+.btn:hover{border-color:var(--marigold);color:var(--ink)}
+.btn.primary{background:var(--marigold);border-color:var(--marigold);color:var(--ground);font-weight:800}
+
+.card{background:var(--ground-2);border-radius:4px;padding:20px 20px 18px;margin-bottom:22px;border-top:3px solid var(--marigold)}
+.card.s-Pass{opacity:.6;border-color:var(--dim)}
+.card.s-Shortlist,.card.s-Offer\ sent{border-color:var(--coral)}
+.card.s-Signed{border-color:var(--leaf)}
+.head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 16px;align-items:baseline}
+.head h2{font-family:var(--head);font-weight:400;text-transform:uppercase;letter-spacing:.01em;font-size:1.5rem;line-height:1.1;margin:0}
+.meta{font-size:.86rem;color:var(--muted)}
+.links{display:flex;flex-wrap:wrap;gap:6px 14px;margin:8px 0 0;font-family:var(--display);font-size:.85rem}
+.note{margin:12px 0 0;color:var(--ink);font-size:.95rem;font-style:italic}
+.note b{font-style:normal;font-family:var(--display);font-size:.72rem;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin-right:6px}
+.about{margin:14px 0 0;padding:14px 16px 16px;background:var(--ground);border-radius:4px}
+.about .label{display:block;margin-bottom:6px}
+.bio{margin:0 0 12px;font-size:.95rem;white-space:pre-line}
+.bio.none{color:var(--muted);font-style:italic}
+.socials{display:flex;flex-wrap:wrap;gap:8px}
+.soc{display:inline-flex;align-items:center;gap:7px;font-family:var(--display);font-weight:800;font-size:.85rem;color:var(--ink);text-decoration:none;border:1.5px solid var(--line);border-radius:999px;padding:7px 14px;min-height:36px}
+.soc::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--c)}
+.soc:hover{border-color:var(--c)}
+.pill{font-family:var(--display);font-weight:800;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;padding:3px 10px;border-radius:999px;border:1.5px solid currentColor;color:var(--marigold);white-space:nowrap}
+
+.track{border-top:1px solid var(--line);margin-top:16px;padding-top:16px;display:grid;gap:10px}
+.track h3{margin:0;font-family:var(--display);font-weight:800;font-size:1.1rem}
+.track h3 small{font-weight:400;color:var(--muted);font-size:.85rem;margin-left:8px}
+.player iframe{width:100%;border:0;border-radius:3px;display:block}
+.player audio{width:100%}
+.sc-msg{font-size:.88rem;color:var(--muted);background:var(--ground);border-radius:3px;padding:12px 14px}
+.sc-msg a{color:var(--marigold);font-family:var(--display);font-weight:800;text-decoration:none;margin-left:6px}
+.rate{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.stars{display:inline-flex;gap:2px}
+.stars button{background:none;border:0;padding:2px 3px;font-size:1.7rem;line-height:1;color:var(--line);cursor:pointer}
+.stars button.on{color:var(--marigold)}
+.stars button:focus-visible{outline:2px solid var(--marigold);border-radius:3px}
+.label{font-family:var(--display);font-weight:800;font-size:.72rem;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+.comment{flex:1 1 220px;font:inherit;font-size:.92rem;color:var(--ink);background:var(--field);border:1.5px solid var(--line);border-radius:3px;padding:8px 10px;min-height:40px}
+.others{font-size:.88rem;color:var(--muted)}
+.others b{color:var(--ink);font-family:var(--display)}
+.saved{font-family:var(--display);font-size:.8rem;color:var(--leaf)}
+.saved.todo{color:var(--marigold)}
+.btn.save{font-weight:800}
+.btn.save.done{color:var(--leaf);border-color:var(--leaf);cursor:default}
+.btn.save:disabled:not(.done){opacity:.5;cursor:default}
+
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;align-items:center}
+.actions .btn{font-size:.82rem;padding:6px 12px;min-height:34px}
+.actions .btn.cur{border-color:var(--marigold);color:var(--marigold)}
+.tstat{font-family:var(--display);font-weight:800;font-size:.68rem;letter-spacing:.12em;text-transform:uppercase;padding:2px 9px;border-radius:999px;border:1.5px solid currentColor;color:var(--muted);vertical-align:middle;margin-left:10px;white-space:nowrap}
+.tstat.part{color:var(--peri)} .tstat.done{color:var(--leaf)} .tstat.moved{color:var(--coral)}
+.pill.p-New{color:var(--muted)} .pill.p-Listening{color:var(--peri)} .pill.p-Rated{color:var(--leaf)}
+.pill.p-Shortlist,.pill.p-Offer\ sent{color:var(--coral)} .pill.p-Signed{color:var(--leaf)} .pill.p-Pass{color:var(--dim)}
+.rank .acts{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:4px}
+.rank .acts .btn{font-size:.8rem;padding:5px 11px;min-height:32px}
+.rank .acts .btn.cur{border-color:var(--marigold);color:var(--marigold)}
+.internal{width:100%;margin-top:10px;font:inherit;font-size:.88rem;color:var(--ink);background:var(--field);border:1.5px solid var(--line);border-radius:3px;padding:8px 10px;min-height:60px;resize:vertical}
+
+.month-nav{display:flex;align-items:center;gap:14px;margin-bottom:18px}
+.month-nav h2{font-family:var(--head);font-weight:400;text-transform:uppercase;letter-spacing:.01em;margin:0;font-size:1.5rem;min-width:9ch}
+.rank{display:grid;grid-template-columns:44px 1fr auto;gap:14px;align-items:center;background:var(--ground-2);border-radius:4px;padding:14px 16px;margin-bottom:10px}
+.rank .n{font-family:var(--display);font-weight:800;font-size:1.3rem;color:var(--muted);text-align:center}
+.rank.first{border:2px solid var(--marigold);padding:18px 16px}
+.rank.first .n{color:var(--marigold);font-size:1.6rem}
+.rank .t{font-family:var(--display);font-weight:800}
+.rank .a{color:var(--muted);font-size:.9rem}
+.rank .sc{font-family:var(--display);font-weight:800;color:var(--marigold);text-align:right;white-space:nowrap}
+.rank .sc small{display:block;font-weight:400;color:var(--muted);font-size:.78rem}
+.rank.top{border:2px solid var(--marigold)}
+.rank.top .n{color:var(--marigold)}
+.sec{font-family:var(--display);font-weight:800;font-size:.78rem;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin:26px 0 12px}
+.sec.first{margin-top:0;color:var(--marigold)}
+.crown{font-family:var(--display);font-weight:800;font-size:.72rem;letter-spacing:.16em;text-transform:uppercase;color:var(--marigold)}
+
+.empty,.loading{color:var(--muted);font-family:var(--display);padding:40px 0;text-align:center}
+.picker{display:flex;gap:12px;flex-wrap:wrap;margin-top:18px}
+.err{color:var(--coral)}
+@media (max-width:600px){ .rank{grid-template-columns:34px 1fr} .rank .sc{grid-column:2;text-align:left} }
+
+.tt{background:var(--ground-2);border-radius:4px;padding:18px 20px;margin-bottom:16px;border-top:3px solid var(--line);display:grid;gap:10px}
+.tt.d-Sign{border-color:var(--leaf)} .tt.d-Ask\ for\ info{border-color:var(--peri)} .tt.d-Pass{border-color:var(--dim)}
+.tt .top{display:grid;grid-template-columns:48px 1fr auto;gap:14px;align-items:baseline}
+.tt .n{font-family:var(--head);font-size:2rem;line-height:1;color:var(--marigold);text-align:center}
+.tt h2{font-family:var(--display);font-weight:800;font-size:1.2rem;margin:0;line-height:1.2}
+.tt .a{color:var(--muted);font-size:.92rem}
+.tt .sc{font-family:var(--display);font-weight:800;color:var(--marigold);white-space:nowrap;text-align:right}
+.tt .sc small{display:block;font-weight:400;color:var(--muted);font-size:.78rem}
+.dec{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.dec .btn{font-weight:800}
+.dec .btn.cur.Sign{background:var(--leaf);border-color:var(--leaf);color:var(--ground)}
+.dec .btn.cur.Ask{background:var(--peri);border-color:var(--peri);color:var(--ground)}
+.dec .btn.cur.Pass{background:var(--muted);border-color:var(--muted);color:var(--ground)}
+.ask{display:none;gap:8px;flex-wrap:wrap}
+.ask.show{display:flex}
+.ask textarea{flex:1 1 260px;font:inherit;font-size:.92rem;color:var(--ink);background:var(--field);border:1.5px solid var(--line);border-radius:3px;padding:8px 10px;min-height:64px;resize:vertical}
+.result{font-size:.88rem;color:var(--muted)}
+.result b{color:var(--ink);font-family:var(--display)}
+.result q{font-style:italic}
+.month-nav .btn:disabled{opacity:.35;cursor:default}
+@media (max-width:600px){ .tt .top{grid-template-columns:36px 1fr} .tt .sc{grid-column:2;text-align:left} }
+</style>
+</head>
+<body>
+<div class="wrap" id="app">
+  <header>
+    <div>
+      <div class="wordmark">IZIKI</div>
+      <h1>Top <span>10</span></h1>
+    </div>
+    <div class="who" id="whoLine"></div>
+  </header>
+  <main id="main"><p class="loading">Loading the top 10…</p></main>
+</div>
+
+<script>
+(function () {
+  var API = 'https://script.google.com/macros/s/AKfycbxOmxWGdCOJngU6kRlQCkOjVnzOiRyahI5gNTlr5c0PnpCryRTo3Fa3QsWqenX5Hw9A/exec';
+  var params = new URLSearchParams(location.search);
+  var KEY = params.get('key') || '', WHO = params.get('who') || '';
+  var state = { items: [], months: [], i: 0, decider: 'Mikkas', size: 10 };
+  var main = document.getElementById('main');
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function run(fn) {
+    var args = [].slice.call(arguments, 1);
+    return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        body: JSON.stringify({ action: fn, args: args }) })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { if (!j.ok) throw new Error(j.error || 'Request failed'); return j.result; });
+  }
+  function stars(n) { var r = Math.floor(n + 0.001); return '★★★★★'.slice(0, r) + '☆☆☆☆☆'.slice(0, 5 - r); }
+  function monthLabel(m) { var p = m.split('-'); return new Date(Number(p[0]), Number(p[1]) - 1, 15).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }); }
+  function player(u) { return /soundcloud\.(com|app\.goo\.gl)\//i.test(u || '') ? '<div class="sc-slot" data-sc="' + esc(u) + '"><div class="sc-msg">Loading player…</div></div>' : ''; }
+
+  if (!KEY) { main.innerHTML = '<p class="empty err">This link is missing its key. Use the link from the Top 10 email.</p>'; return; }
+
+  // ----- SoundCloud: ask SoundCloud for the embed code of each (private) track -----
+  var scCache = {};
+  function scEmbed(link) {
+    var clean = link.split('?')[0].split('#')[0].replace(/^https?:\/\/(m\.|www\.)?soundcloud\.com/i, 'https://soundcloud.com');
+    if (!scCache[clean]) {
+      scCache[clean] = /on\.soundcloud\.com|soundcloud\.app\.goo\.gl/i.test(clean)
+        ? Promise.reject(new Error('short'))
+        : fetch('https://soundcloud.com/oembed?format=json&maxheight=120&url=' + encodeURIComponent(clean))
+            .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
+            .then(function (j) {
+              var m = String(j.html || '').match(/src="([^"]+)"/);
+              if (!m) throw new Error('no player');
+              return m[1].replace(/&amp;/g, '&').replace(/([?&])color=[^&]*/, '$1color=%23eda644')
+                .replace(/([?&])(visual|hide_related|show_comments|show_reposts)=[^&]*/g, '$1x_=') +
+                '&hide_related=true&show_comments=false&show_reposts=false&visual=false';
+            });
+    }
+    return scCache[clean];
+  }
+  function hydrateSoundCloud(root) {
+    root.querySelectorAll('.sc-slot:not([data-done])').forEach(function (slot) {
+      slot.setAttribute('data-done', '1');
+      var link = slot.getAttribute('data-sc');
+      scEmbed(link).then(function (src) {
+        slot.innerHTML = '<iframe height="120" allow="autoplay; encrypted-media" loading="lazy" src="' + esc(src) + '"></iframe>';
+      }).catch(function (e) {
+        var why = e && e.message === 'short' ? 'This is a short SoundCloud link, it opens on SoundCloud.'
+          : e && e.message === '403' ? 'The artist has switched off embedding for this track, so it only plays on SoundCloud.'
+          : 'SoundCloud could not load a player for this link.';
+        slot.innerHTML = '<div class="sc-msg">' + why + '<a href="' + esc(link) + '" target="_blank" rel="noopener">Listen on SoundCloud ↗</a></div>';
+      });
+    });
+  }
+  
+
+
+  function canDecide() { return WHO === state.decider; }
+
+  function itemHtml(t) {
+    var dk = t.decision ? t.decision.split(' ')[0] : '';
+    var dec = canDecide()
+      ? '<div class="dec"><span class="label">Your decision</span>' + ['Sign', 'Ask for info', 'Pass'].map(function (d) {
+          return '<button type="button" class="btn ' + d.split(' ')[0] + (t.decision === d ? ' cur' : '') + '" data-dec="' + esc(d) + '">' + esc(d) + '</button>';
+        }).join('') + '<span class="saved" aria-live="polite"></span></div>' +
+        '<div class="ask' + (t.decision === 'Ask for info' ? ' show' : '') + '"><textarea placeholder="What do you want to know? Danielle will ask the artist." maxlength="900">' + esc(t.decision === 'Ask for info' ? t.comment : '') + '</textarea>' +
+        '<button type="button" class="btn primary" data-askok>Send to Danielle</button></div>'
+      : '';
+    var result = t.decision
+      ? '<div class="result"><b>' + esc(state.decider) + ': ' + esc(t.decision) + '</b>' + (t.comment ? ' · <q>' + esc(t.comment) + '</q>' : '') +
+        (t.decision === 'Pass' ? (t.emailed ? ' · artist has had the "not this time" email' : ' · the artist gets the "not this time" email at the next 11:00 run (if none of their other tracks is still in play)') : ' · nothing sent to the artist') + '</div>'
+      : (canDecide() ? '' : '<div class="result">Waiting for ' + esc(state.decider) + '\'s decision.</div>');
+    var rs = t.ratings.map(function (r) { return '<b>' + esc(r.who) + '</b> ' + stars(r.stars) + (r.comment ? ' · “' + esc(r.comment) + '”' : ''); }).join(' &nbsp;·&nbsp; ');
+    return '<article class="tt' + (t.decision ? ' d-' + esc(t.decision) : '') + '" data-row="' + t.row + '">' +
+      '<div class="top"><div class="n">' + t.rank + '</div><div><h2>' + esc(t.title) + '</h2><div class="a">' + esc([t.artist, t.style, t.bpm ? t.bpm + ' BPM' : ''].filter(Boolean).join(' · ')) + '</div></div>' +
+      '<div class="sc">' + stars(t.avg) + ' ' + t.avg.toFixed(1) + '<small>IZIKI fit</small></div></div>' +
+      '<div class="player">' + player(t.url) + '</div>' +
+      '<div><a class="btn" href="' + esc(t.url) + '" target="_blank" rel="noopener">Open link ↗</a></div>' +
+      (rs ? '<div class="others">' + rs + '</div>' : '') + dec + result + '</article>';
+  }
+
+  function render() {
+    if (!state.months.length) { main.innerHTML = '<p class="empty">No top 10 yet. The first one arrives on the 1st, when the month closes.</p>'; return; }
+    var m = state.months[state.i];
+    var list = state.items.filter(function (t) { return t.month === m; }).sort(function (a, b) { return a.rank - b.rank; });
+    var open = list.filter(function (t) { return !t.decision; }).length;
+    main.innerHTML =
+      '<div class="month-nav"><button class="btn" data-m="1" aria-label="Previous month"' + (state.i >= state.months.length - 1 ? ' disabled' : '') + '>←</button>' +
+      '<h2>' + esc(monthLabel(m)) + '</h2><button class="btn" data-m="-1" aria-label="Next month"' + (state.i === 0 ? ' disabled' : '') + '>→</button></div>' +
+      '<p class="meta" style="margin:-6px 0 20px">' + (list.length < state.size ? 'The ' + list.length + ' best tracks' : 'The ' + state.size + ' best tracks') +
+      ' of ' + esc(monthLabel(m)) + ', rated by Danielle and Furkan. ' +
+      (canDecide() ? (open ? open + ' still need your decision. ' : 'All decided, thank you. ') + 'Nothing you choose here is sent to the artist; Danielle gets each decision and follows up. Only a Pass lets the system send the artist a kind "not this time" email, at 11:00 each day, so you can still change it until then.'
+                   : (open ? open + ' waiting for ' + esc(state.decider) + '.' : 'All decided.')) + '</p>' +
+      list.map(itemHtml).join('');
+    hydrateSoundCloud(main);
+  }
+
+  function decide(card, decision, comment) {
+    var row = Number(card.dataset.row), msg = card.querySelector('.saved');
+    msg.classList.remove('err'); msg.textContent = 'Saving…';
+    run('decideTrack', KEY, WHO, row, decision, comment || '').then(function () {
+      state.items.forEach(function (t) { if (t.row === row) { t.decision = decision; t.comment = comment || ''; } });
+      var t = state.items.filter(function (x) { return x.row === row; })[0];
+      var y = window.scrollY; render(); window.scrollTo(0, y);
+      var fresh = main.querySelector('.tt[data-row="' + row + '"] .saved'); if (fresh) fresh.textContent = 'Saved ✓';
+    }).catch(function (e) { msg.textContent = e.message || 'Could not save. Try again.'; msg.classList.add('err'); });
+  }
+
+  main.addEventListener('click', function (e) {
+    var mb = e.target.closest('button[data-m]');
+    if (mb) { state.i = Math.max(0, Math.min(state.months.length - 1, state.i + Number(mb.dataset.m))); render(); return; }
+    var b = e.target.closest('button[data-dec]');
+    if (b) {
+      var card = b.closest('.tt'), d = b.dataset.dec;
+      if (d === 'Ask for info') {
+        var box = card.querySelector('.ask'); box.classList.add('show');
+        card.querySelectorAll('[data-dec]').forEach(function (x) { x.classList.toggle('cur', x === b); });
+        card.querySelector('.saved').textContent = 'Write what you want to know, then press Send to Danielle';
+        box.querySelector('textarea').focus(); return;
+      }
+      decide(card, d, ''); return;
+    }
+    var ok = e.target.closest('button[data-askok]');
+    if (ok) {
+      var c2 = ok.closest('.tt'), txt = c2.querySelector('.ask textarea').value.trim();
+      if (!txt) { var m2 = c2.querySelector('.saved'); m2.textContent = 'Please write what you want to know first'; m2.classList.add('err'); return; }
+      decide(c2, 'Ask for info', txt);
+    }
+  });
+
+  run('topData', KEY).then(function (json) {
+    var data = JSON.parse(json);
+    state.items = data.items; state.decider = data.decider; state.size = data.size;
+    var ms = {}; data.items.forEach(function (t) { ms[t.month] = 1; });
+    state.months = Object.keys(ms).sort().reverse();
+    if (['Mikkas', 'Danielle'].indexOf(WHO) < 0 && WHO !== state.decider) WHO = 'Danielle';
+    document.getElementById('whoLine').innerHTML = canDecide() ? 'Deciding as <b>' + esc(WHO) + '</b>' : 'Viewing as <b>' + esc(WHO) + '</b> · ' + esc(state.decider) + ' decides';
+    render();
+  }).catch(function (err) {
+    main.innerHTML = '<p class="empty err">' + (/Not allowed/.test(err && err.message) ? 'This link is not valid. Use the link from the Top 10 email.' : 'Could not load the top 10. ' + esc(err && err.message)) + '</p>';
+  });
+})();
+</script>
+</body>
+</html>
