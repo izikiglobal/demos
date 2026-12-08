@@ -23,6 +23,7 @@ var CONFIG = {
   TEAM: ['Danielle', 'Furkan'],         // listeners in the Listening Room (they rate every new demo)
   TEAM_EMAILS: {},                      // personal alert address per listener, e.g. { Danielle: '…', Furkan: '…' }
                                         // (filled in the live script only; keep personal emails out of GitHub)
+  LIMITED: ['Furkan'],                  // listeners with their own key: they only get this month's open tracks, can only rate as themselves
   TOP_URL: 'https://izikiglobal.github.io/demos/top.html', // private Top 10 panel
   DECIDER: 'Mikkas',                    // decides on the monthly Top 10 (Sign / Ask for info / Pass)
   TOP_EMAILS: {},                       // who gets the Top 10 panel, e.g. { Mikkas: '…', Danielle: '…' } (live script only)
@@ -130,8 +131,8 @@ function roomApi_(d) {
   }
 }
 
-function roomData(key) {
-  checkKey_(key);
+function roomData(key, who) {
+  var acc = access_(key, who);
   upgradeLinks_(sheet_());
   var demos = rows_(sheet_()).map(function (r) {
     return {
@@ -147,13 +148,17 @@ function roomData(key) {
     return { id: r['Demo ID'], track: Number(r['Track #']), who: r['Listener'],
              stars: Number(r['IZIKI fit']), comment: r['Comment'] };
   });
-  return JSON.stringify({ demos: demos.reverse(), ratings: ratings, team: CONFIG.TEAM,
-                          months: poolMonths_(), lastClosed: lastClosed_(), flowStart: CONFIG.FLOW_START });
+  var months = poolMonths_(), closed = lastClosed_();
+  if (!acc.full) return JSON.stringify(limitedRoom_(demos, ratings, months, closed, acc.who));
+  return JSON.stringify({ demos: demos.reverse(), ratings: ratings, team: CONFIG.TEAM, who: acc.who, limited: false,
+                          months: months, lastClosed: closed, flowStart: CONFIG.FLOW_START });
 }
 
 function rateTrack(key, who, id, trackNo, stars, comment) {
-  checkKey_(key);
+  var acc = access_(key, who);
+  if (!acc.full && who !== acc.who) throw new Error('Not allowed');
   if (CONFIG.TEAM.indexOf(who) < 0) throw new Error('Unknown listener');
+  if (!acc.full && !isOpenTrack_(id, trackNo)) throw new Error('This track is no longer open for rating');
   stars = Math.round(Number(stars));
   if (!(stars >= 1 && stars <= 5)) throw new Error('Stars must be 1–5');
   var lock = LockService.getScriptLock(); lock.waitLock(20000);
@@ -435,14 +440,52 @@ function roomKey_() {
   return k;
 }
 
-function checkKey_(key) { if (key !== roomKey_()) throw new Error('Not allowed'); }
+function checkKey_(key) { if (!key || key !== roomKey_()) throw new Error('Not allowed'); } // full team key (Danielle, Press kits panel)
+
+/** Personal key for a limited listener (e.g. Furkan). */
+function limitedKey_(who) {
+  var p = PropertiesService.getScriptProperties(), name = 'ROOM_KEY_' + who.toUpperCase(), k = p.getProperty(name);
+  if (!k) { k = Utilities.getUuid().replace(/-/g, ''); p.setProperty(name, k); }
+  return k;
+}
+
+/** Who is calling: full team key (any listener) or a limited listener's own key. */
+function access_(key, who) {
+  if (key && key === roomKey_()) return { full: true, who: who };
+  var lim = CONFIG.LIMITED || [];
+  for (var i = 0; i < lim.length; i++) if (key && key === limitedKey_(lim[i])) return { full: false, who: lim[i] };
+  throw new Error('Not allowed');
+}
+
+/** A limited listener only gets the tracks of the open month(s): to rate, and the month's ranking. No emails, real names or notes. */
+function limitedRoom_(demos, ratings, months, closed, who) {
+  function open(id, n) { var m = months[id + '#' + n]; return m && m >= CONFIG.FLOW_START && m > closed; }
+  var keep = {};
+  var out = demos.map(function (d) {
+    var tr = d.tracks.filter(function (t) { return open(d.id, t.n); });
+    if (!tr.length) return null;
+    tr.forEach(function (t) { keep[d.id + '#' + t.n] = 1; });
+    return { id: d.id, received: d.received, status: d.status, artist: d.artist, bio: d.bio, location: d.location,
+             beatport: d.beatport, soundcloud: d.soundcloud, spotify: d.spotify, instagram: d.instagram, website: d.website,
+             tracks: tr, type: d.type, previous: d.previous, note: d.note };
+  }).filter(Boolean);
+  var rs = ratings.filter(function (r) { return keep[r.id + '#' + r.track] && CONFIG.TEAM.indexOf(r.who) > -1; });
+  return { demos: out.reverse(), ratings: rs, team: CONFIG.TEAM, who: who, limited: true,
+           months: months, lastClosed: closed, flowStart: CONFIG.FLOW_START };
+}
+
+function isOpenTrack_(id, n) {
+  var m = poolMonths_()[id + '#' + Number(n)];
+  return !!m && m >= CONFIG.FLOW_START && m > lastClosed_();
+}
 
 function baseUrl_() { return CONFIG.WEB_APP_URL || ScriptApp.getService().getUrl(); }
 
 function roomLinks_() {
   var base = baseUrl_();
   return CONFIG.TEAM.map(function (who) {
-    var q = 'key=' + roomKey_() + '&who=' + encodeURIComponent(who);
+    var k = (CONFIG.LIMITED || []).indexOf(who) > -1 ? limitedKey_(who) : roomKey_();
+    var q = 'key=' + k + '&who=' + encodeURIComponent(who);
     return { who: who, url: CONFIG.ROOM_URL ? CONFIG.ROOM_URL + '?' + q : base + '?view=room&' + q };
   });
 }
@@ -1034,4 +1077,21 @@ function sendNewLinks() {
         '<p><a href="' + esc_(l.url) + '" style="font:800 16px Arial,sans-serif;color:#ea6356">Open the Top ' + CONFIG.TOP_SIZE + ' →</a></p>' +
         '<p style="color:#9a8a72;font-size:13px">This link is personal. Please bookmark it and don\'t share it.</p></div>' });
   });
+}
+
+/** One-off (8 Dec 2026): new team key so old links (Furkan's first link, Mikkas's old room link) stop working,
+ *  Furkan gets his own limited key. Emails the new links: Danielle's room link, Furkan's room link, the Press kits panel link. */
+function newRoomKeys() {
+  PropertiesService.getScriptProperties().setProperty('ROOM_KEY', Utilities.getUuid().replace(/-/g, ''));
+  roomLinks_().forEach(function (l) {
+    var to = (CONFIG.TEAM_EMAILS || {})[l.who]; if (!to) return;
+    var limited = (CONFIG.LIMITED || []).indexOf(l.who) > -1;
+    MailApp.sendEmail({ to: to, name: CONFIG.LABEL_NAME, subject: 'IZIKI · Your new Listening Room link',
+      htmlBody: '<div style="font-family:Georgia,serif;color:#2b2522;line-height:1.55"><p>Hi ' + esc_(l.who) + ',</p>' +
+        '<p>Your Listening Room has a new private link. The old one no longer works, so please use this one and update your bookmark.</p>' +
+        (limited ? '<p>Here you rate this month\'s tracks and follow the month\'s ranking of the tracks you and Danielle have both rated.</p>' : '') +
+        '<p><a href="' + esc_(l.url) + '" style="font:800 16px Arial,sans-serif;color:#ea6356">Open my Listening Room →</a></p>' +
+        '<p style="color:#9a8a72;font-size:13px">This link is personal. Please don\'t share it.</p></div>' });
+  });
+  kitLinks(); // Press kits panel uses the team key too
 }
