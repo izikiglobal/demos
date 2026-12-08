@@ -796,7 +796,7 @@ function kitLinks() {
 //   the 10 best go to the Top 10 panel (top.html) for Mikkas. Tracks not rated by both
 //   (or not rated at all) move to the next month and keep the ratings they have.
 // - Mikkas picks Sign / Ask for info (with a comment) / Pass. Nothing goes to the artist
-//   from Sign or Ask for info; Danielle gets an email with each decision.
+//   from Sign or Ask for info; Danielle gets one email when all tracks of the month are decided.
 // - An artist gets the "not this time" email once every track they sent is out
 //   (rated by both and not in the Top 10, or Passed by Mikkas) and none of their tracks
 //   is Sign, Ask for info, or still waiting. Sent daily at 11:00, so a Pass can be
@@ -961,24 +961,33 @@ function decideTrack(key, who, row, decision, comment) {
   sh.getRange(row, c, 1, 3).setValues([[decision, comment, new Date()]]);
   var r = sh.getRange(row, 1, 1, TOP_HEADERS.length).getValues()[0], o = {};
   TOP_HEADERS.forEach(function (h, i) { o[h] = r[i]; });
-  decisionEmail_(o, decision, comment);
+  allDecidedEmail_(String(o['Month']));
   return true;
 }
 
-function decisionEmail_(o, decision, comment) {
-  var to = [];
-  Object.keys(CONFIG.TOP_EMAILS || {}).forEach(function (w) { if (w !== CONFIG.DECIDER && CONFIG.TOP_EMAILS[w]) to.push(CONFIG.TOP_EMAILS[w]); });
-  if (!to.length) to.push(CONFIG.NOTIFY_EMAIL);
-  var what = decision === 'Pass' ? 'The artist gets the "not this time" email at the next 11:00 run, unless ' + esc_(CONFIG.DECIDER) + ' changes the decision before then (or another of their tracks is still in play).'
-           : 'Nothing has been sent to the artist. Over to you.';
-  MailApp.sendEmail({ to: to.join(','), name: CONFIG.LABEL_NAME, replyTo: CONFIG.NOTIFY_EMAIL,
-    subject: 'IZIKI · ' + CONFIG.DECIDER + ': ' + decision + ' · ' + o['Track'] + ' — ' + o['Artist'],
-    htmlBody: '<div style="font-family:Georgia,serif;color:#2b2522;line-height:1.55">' +
-      '<p style="font:800 12px Arial,sans-serif;letter-spacing:.2em;color:#ea6356">' + esc_(decision.toUpperCase()) + ' · TOP ' + CONFIG.TOP_SIZE + ' ' + esc_(monthName_(String(o['Month'])).toUpperCase()) + ' #' + o['Rank'] + '</p>' +
-      '<p style="font:800 18px Arial,sans-serif;margin:0">' + esc_(o['Track']) + '</p><p style="margin:2px 0 12px">' + esc_(o['Artist']) +
-      ' · <a href="mailto:' + esc_(o['Email']) + '">' + esc_(o['Email']) + '</a> · <a href="' + esc_(o['Listen link']) + '">▶ Listen</a></p>' +
-      (comment ? '<p><b>' + esc_(CONFIG.DECIDER) + ' wrote:</b><br>' + esc_(comment).replace(/\n/g, '<br>') + '</p>' : '') +
-      '<p style="color:#9a8a72;font-size:13px">' + what + '</p></div>' });
+/** One email to Danielle when every Top 10 track of a month has a decision (only the first time). */
+function allDecidedEmail_(m) {
+  var rows = rows_(topSheet_()).filter(function (r) { return String(r['Month']) === m; });
+  if (!rows.length || rows.some(function (r) { return !r['Decision']; })) return;
+  var p = PropertiesService.getScriptProperties(), flag = 'ALL_DECIDED_' + m;
+  if (p.getProperty(flag)) return;
+  p.setProperty(flag, new Date().toISOString());
+  var count = function (d) { return rows.filter(function (r) { return r['Decision'] === d; }).length; };
+  var list = rows.sort(function (a, b) { return a['Rank'] - b['Rank']; }).map(function (r) {
+    return '<p style="margin:6px 0"><b>' + r['Rank'] + '. ' + esc_(r['Track']) + '</b> · ' + esc_(r['Artist']) + ' — <b>' + esc_(r['Decision']) + '</b>' +
+      (r['Decision comment'] ? '<br><span style="color:#6b5e4f">“' + esc_(r['Decision comment']) + '”</span>' : '') + '</p>';
+  }).join('');
+  topLinks_().forEach(function (l) {
+    if (l.who === CONFIG.DECIDER || !l.email) return;
+    MailApp.sendEmail({ to: l.email, name: CONFIG.LABEL_NAME,
+      subject: 'IZIKI · Top ' + CONFIG.TOP_SIZE + ' of ' + monthName_(m) + ' · all decisions done',
+      htmlBody: '<div style="font-family:Georgia,serif;color:#2b2522;line-height:1.55">' +
+        '<p style="font:800 12px Arial,sans-serif;letter-spacing:.2em;color:#ea6356">TOP ' + CONFIG.TOP_SIZE + ' · ' + esc_(monthName_(m).toUpperCase()) + ' · ALL DECIDED</p>' +
+        '<p>Hi ' + esc_(l.who) + ',</p><p>All ' + rows.length + ' tracks have a decision: ' + count('Sign') + ' Sign, ' + count('Ask for info') + ' Ask for info, ' + count('Pass') + ' Pass.</p>' +
+        list +
+        '<p style="color:#9a8a72;font-size:13px">Sign and Ask for info: nothing has been sent to the artists, over to you. Pass: those artists get the "not this time" email at the next 11:00 run (unless another of their tracks is still in play).</p>' +
+        '<p><a href="' + esc_(l.url) + '" style="font:800 16px Arial,sans-serif;color:#ea6356">Open the Top ' + CONFIG.TOP_SIZE + ' →</a></p></div>' });
+  });
 }
 
 // ---------- "not this time" email to artists ----------
@@ -1070,8 +1079,8 @@ function sendNewLinks() {
     if (!l.email) return;
     var body = l.who === CONFIG.DECIDER
       ? '<p>This is your private IZIKI Top ' + CONFIG.TOP_SIZE + ' page. On the 1st of each month it shows the ' + CONFIG.TOP_SIZE + ' best tracks of the month before, and you\'ll get an email asking you to decide.</p>' +
-        '<p>For each track choose <b>Sign</b>, <b>Ask for info</b> (write what you want to know) or <b>Pass</b>. Your decision isn\'t sent to the artist; Danielle gets it and follows up. A Pass lets the system send the artist a kind "not this time" email (sent at 11:00 each day).</p>'
-      : '<p>This is your view of the IZIKI Top ' + CONFIG.TOP_SIZE + ' page, where ' + esc_(CONFIG.DECIDER) + ' decides on the best tracks each month. You\'ll get an email for every decision.</p>';
+        '<p>For each track choose <b>Sign</b>, <b>Ask for info</b> (write what you want to know) or <b>Pass</b>. Your decision isn\'t sent to the artist; Danielle sees it and follows up. A Pass lets the system send the artist a kind "not this time" email (sent at 11:00 each day).</p>'
+      : '<p>This is your view of the IZIKI Top ' + CONFIG.TOP_SIZE + ' page, where ' + esc_(CONFIG.DECIDER) + ' decides on the best tracks each month. You\'ll get one email when all tracks of the month are decided.</p>';
     MailApp.sendEmail({ to: l.email, name: CONFIG.LABEL_NAME, subject: 'IZIKI · Your Top ' + CONFIG.TOP_SIZE + ' link',
       htmlBody: '<div style="font-family:Georgia,serif;color:#2b2522;line-height:1.55"><p>Hi ' + esc_(l.who) + ',</p>' + body +
         '<p><a href="' + esc_(l.url) + '" style="font:800 16px Arial,sans-serif;color:#ea6356">Open the Top ' + CONFIG.TOP_SIZE + ' →</a></p>' +
