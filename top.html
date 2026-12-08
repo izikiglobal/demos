@@ -244,7 +244,7 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
       '<h2>' + esc(monthLabel(m)) + '</h2><button class="btn" data-m="-1" aria-label="Next month"' + (state.i === 0 ? ' disabled' : '') + '>→</button></div>' +
       '<p class="meta" style="margin:-6px 0 20px">' + (list.length < state.size ? 'The ' + list.length + ' best tracks' : 'The ' + state.size + ' best tracks') +
       ' of ' + esc(monthLabel(m)) + ', rated by Danielle and Furkan. ' +
-      (canDecide() ? (open ? open + ' still need your decision. ' : 'All decided, thank you. ') + 'Nothing you choose here is sent to the artist; Danielle gets each decision and follows up. Only a Pass lets the system send the artist a kind "not this time" email, at 11:00 each day, so you can still change it until then.'
+      (canDecide() ? (open ? open + ' still need your decision. ' : 'All decided, thank you. ') + 'Nothing you choose here is sent to the artist; Danielle sees your decisions here and follows up. Only a Pass lets the system send the artist a kind "not this time" email, at 11:00 each day, so you can still change it until then.'
                    : (open ? open + ' still open.' : 'All decided.')) + '</p>' +
       list.map(itemHtml).join('');
     hydrateSoundCloud(main);
