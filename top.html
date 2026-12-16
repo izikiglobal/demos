@@ -134,6 +134,18 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
 .ask.show{display:flex}
 .ask textarea{flex:1 1 260px;font:inherit;font-size:.92rem;color:var(--ink);background:var(--field);border:1.5px solid var(--line);border-radius:3px;padding:8px 10px;min-height:64px;resize:vertical}
 .result{font-size:.88rem;color:var(--muted)}
+.applink{font-size:.85rem}
+.app{background:var(--ground-2);border-radius:4px;margin-bottom:12px;border-left:3px solid var(--marigold)}
+.app>summary{list-style:none;cursor:pointer;padding:14px 18px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline}
+.app>summary::-webkit-details-marker{display:none}
+.app>summary::before{content:"▸";color:var(--marigold);font-size:.9rem}
+.app[open]>summary::before{content:"▾"}
+.app>summary b{font-family:var(--display);font-weight:800;font-size:1.1rem}
+.app>summary span{color:var(--muted);font-size:.88rem}
+.app .body{padding:0 18px 18px}
+.app .sent{margin:18px 0 0;font-size:.85rem;color:var(--muted)}
+.app .track.is-top{border-top-color:var(--marigold)}
+.tag{font-family:var(--display);font-weight:800;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--ground);background:var(--marigold);border-radius:999px;padding:2px 9px;margin-left:8px;vertical-align:middle}
 .result b{color:var(--ink);font-family:var(--display)}
 .result q{font-style:italic}
 .month-nav .btn:disabled{opacity:.35;cursor:default}
@@ -195,6 +207,7 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
   }
   function hydrateSoundCloud(root) {
     root.querySelectorAll('.sc-slot:not([data-done])').forEach(function (slot) {
+      var box = slot.closest('details'); if (box && !box.open) return;
       slot.setAttribute('data-done', '1');
       var link = slot.getAttribute('data-sc');
       scEmbed(link).then(function (src) {
@@ -211,17 +224,54 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
 
 
   function canDecide() { return WHO === state.decider; }
+  function url(v) { v = String(v || '').trim(); return /^https?:\/\//i.test(v) ? v : ''; }
+  function igList(v) { var out = []; String(v || '').split(/\s*[,;\n]+\s*|\s+(?=@|https?:|www\.|instagram\.com)/).forEach(function (t) { var m = t.match(/instagram\.com\/([A-Za-z0-9._]+)/i), h = (m ? m[1] : t.trim()).replace(/^@+/, ''); if (/^[A-Za-z0-9._]{1,30}$/.test(h) && out.indexOf(h) < 0) out.push(h); }); return out; }
+  function fmtDate(v) { var d = new Date(v); return isNaN(d) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); }
+  function appId(k) { return 'app-' + Object.keys(state.apps).indexOf(k); }
+
+  // The whole application of an artist with a track in this month's list: who they are + every track they sent
+  function appHtml(k, list) {
+    var a = state.apps[k]; if (!a) return '';
+    var tops = {}; list.forEach(function (t) { if (t.app === k) tops[t.id + '#' + t.n] = t.rank; });
+    var igs = igList(a.instagram).map(function (h, i, arr) { return [arr.length > 1 ? '@' + h : 'Instagram', 'https://instagram.com/' + h, '#E1306C']; });
+    var soc = [['Spotify', url(a.spotify), '#1DB954']].concat(igs, [['SoundCloud', url(a.soundcloud), '#FF5500'], ['Beatport', url(a.beatport), '#01FF95'], ['Website / promokit', url(a.website), 'var(--marigold)']])
+      .filter(function (x) { return x[1]; })
+      .map(function (x) { return '<a class="soc" style="--c:' + x[2] + '" href="' + esc(x[1]) + '" target="_blank" rel="noopener">' + esc(x[0]) + '</a>'; });
+    if (a.email) soc.push('<a class="soc" style="--c:var(--muted)" href="mailto:' + esc(a.email) + '">Email artist</a>');
+    var n = 0; a.demos.forEach(function (d) { n += d.tracks.length; });
+    var topRanks = Object.keys(tops).map(function (x) { return '#' + tops[x]; }).join(', ');
+    var demos = a.demos.map(function (d) {
+      return '<p class="sent">Sent ' + esc(fmtDate(d.received)) + (d.releaseType ? ' · ' + esc(d.releaseType) : '') + (d.previous ? ' · Previous: ' + esc(d.previous) : '') + '</p>' +
+        (d.note ? '<p class="bio" style="margin:6px 0 0">' + esc(d.note) + '</p>' : '') +
+        d.tracks.map(function (t) {
+          var rank = tops[d.id + '#' + t.n];
+          var rs = t.ratings.map(function (r) { return '<b>' + esc(r.who) + '</b> ' + stars(r.stars) + (r.comment ? ' · “' + esc(r.comment) + '”' : ''); }).join(' &nbsp;·&nbsp; ');
+          return '<div class="track' + (rank ? ' is-top' : '') + '"><h3>' + esc(t.title) + (rank ? '<span class="tag">Top #' + rank + '</span>' : '') +
+            '<small>' + esc([t.style, t.bpm ? t.bpm + ' BPM' : ''].filter(Boolean).join(' · ')) + '</small></h3>' +
+            '<div class="player">' + player(t.url) + '</div>' +
+            (t.url ? '<div><a class="btn" href="' + esc(t.url) + '" target="_blank" rel="noopener">Open link ↗</a></div>' : '') +
+            '<div class="others">' + (rs || 'Not rated.') + '</div></div>';
+        }).join('');
+    }).join('');
+    return '<details class="app" id="' + appId(k) + '"><summary><b>' + esc(a.artist) + '</b><span>' + esc([a.realName, a.location].filter(Boolean).join(' · ')) + '</span>' +
+      '<span>' + n + ' track' + (n === 1 ? '' : 's') + ' sent · Top ' + esc(topRanks) + '</span></summary><div class="body">' +
+      '<div class="about"><span class="label">About the artist</span>' + (a.bio ? '<p class="bio">' + esc(a.bio) + '</p>' : '<p class="bio none">No bio added.</p>') +
+      '<div class="socials">' + soc.join('') + '</div></div>' + demos + '</div></details>';
+  }
+
 
   function itemHtml(t) {
     var dk = t.decision ? t.decision.split(' ')[0] : '';
-    var dec = canDecide()
+    var dec = canDecide() && !t.old
       ? '<div class="dec"><span class="label">Your decision</span>' + ['Sign', 'Ask for info', 'Pass'].map(function (d) {
           return '<button type="button" class="btn ' + d.split(' ')[0] + (t.decision === d ? ' cur' : '') + '" data-dec="' + esc(d) + '">' + esc(d) + '</button>';
         }).join('') + '<span class="saved" aria-live="polite"></span></div>' +
         '<div class="ask' + (t.decision === 'Ask for info' ? ' show' : '') + '"><textarea placeholder="What do you want to know? Danielle will ask the artist." maxlength="900">' + esc(t.decision === 'Ask for info' ? t.comment : '') + '</textarea>' +
         '<button type="button" class="btn primary" data-askok>Send to Danielle</button></div>'
       : '';
-    var result = t.decision
+    var result = t.old
+      ? '<div class="result"><b>Top 5 · picked to sign</b></div>'
+      : t.decision
       ? '<div class="result"><b>' + esc(state.decider) + ': ' + esc(t.decision) + '</b>' + (t.comment ? ' · <q>' + esc(t.comment) + '</q>' : '') +
         (t.decision === 'Pass' ? (t.emailed ? ' · artist has had the "not this time" email' : ' · the artist gets the "not this time" email at the next 11:00 run (if none of their other tracks is still in play)') : ' · nothing sent to the artist') + '</div>'
       : (canDecide() ? '' : '<div class="result">No decision yet.</div>');
@@ -231,22 +281,36 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
       '<div class="sc">' + stars(t.avg) + ' ' + t.avg.toFixed(1) + '<small>IZIKI fit</small></div></div>' +
       '<div class="player">' + player(t.url) + '</div>' +
       '<div><a class="btn" href="' + esc(t.url) + '" target="_blank" rel="noopener">Open link ↗</a></div>' +
-      (rs ? '<div class="others">' + rs + '</div>' : '') + dec + result + '</article>';
+      (rs ? '<div class="others">' + rs + '</div>' : '') + dec + result +
+      (t.app && state.apps[t.app] ? '<a class="applink" href="#' + appId(t.app) + '" data-app="' + appId(t.app) + '">See ' + esc(state.apps[t.app].artist) + '’s full application ↓</a>' : '') + '</article>';
   }
 
   function render() {
     if (!state.months.length) { main.innerHTML = '<p class="empty">No top 10 yet. The first one arrives on the 1st, when the month closes.</p>'; return; }
     var m = state.months[state.i];
     var list = state.items.filter(function (t) { return t.month === m; }).sort(function (a, b) { return a.rank - b.rank; });
-    var open = list.filter(function (t) { return !t.decision; }).length;
+    var old = list.length && list[0].old;
+    var open = old ? 0 : list.filter(function (t) { return !t.decision; }).length;
+    var now = new Date(), next = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    var upcoming = '<p class="meta" style="margin:0 0 14px">The top ' + state.size + ' of ' + esc(now.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })) +
+      ' arrives on 1 ' + esc(next.toLocaleDateString('en-GB', { month: 'long' })) + ', when the month closes.</p>';
     main.innerHTML =
       '<div class="month-nav"><button class="btn" data-m="1" aria-label="Previous month"' + (state.i >= state.months.length - 1 ? ' disabled' : '') + '>←</button>' +
       '<h2>' + esc(monthLabel(m)) + '</h2><button class="btn" data-m="-1" aria-label="Next month"' + (state.i === 0 ? ' disabled' : '') + '>→</button></div>' +
+      (state.i === 0 ? upcoming : '') +
+      (old ? '<p class="meta" style="margin:-6px 0 20px">The top ' + list.length + ' of ' + esc(monthLabel(m)) + ', rated by Danielle and Mikkas. These are the tracks picked to sign.</p>' :
       '<p class="meta" style="margin:-6px 0 20px">' + (list.length < state.size ? 'The ' + list.length + ' best tracks' : 'The ' + state.size + ' best tracks') +
       ' of ' + esc(monthLabel(m)) + ', rated by Danielle and Furkan. ' +
       (canDecide() ? (open ? open + ' still need your decision. ' : 'All decided, thank you. ') + 'Nothing you choose here is sent to the artist; Danielle sees your decisions here and follows up. Only a Pass lets the system send the artist a kind "not this time" email, at 11:00 each day, so you can still change it until then.'
-                   : (open ? open + ' still open.' : 'All decided.')) + '</p>' +
-      list.map(itemHtml).join('');
+                   : (open ? open + ' still open.' : 'All decided.')) + '</p>') +
+      list.map(itemHtml).join('') +
+      (function () {
+        var seen = [], keys = [];
+        list.forEach(function (t) { if (t.app && seen.indexOf(t.app) < 0) { seen.push(t.app); keys.push(t.app); } });
+        return keys.length ? '<div class="sec">The applications (' + keys.length + ' artist' + (keys.length === 1 ? '' : 's') + ')</div>' +
+          '<p class="meta" style="margin:-4px 0 14px">Everything each artist sent us, with the top tracks marked. Open an artist to listen.</p>' +
+          keys.map(function (k) { return appHtml(k, list); }).join('') : '';
+      })();
     hydrateSoundCloud(main);
   }
 
@@ -261,7 +325,10 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
     }).catch(function (e) { msg.textContent = e.message || 'Could not save. Try again.'; msg.classList.add('err'); });
   }
 
+  main.addEventListener('toggle', function (e) { if (e.target.open) hydrateSoundCloud(e.target); }, true);
   main.addEventListener('click', function (e) {
+    var al = e.target.closest('a[data-app]');
+    if (al) { var box = document.getElementById(al.dataset.app); if (box) { e.preventDefault(); box.open = true; box.scrollIntoView({ behavior: 'smooth', block: 'start' }); } return; }
     var mb = e.target.closest('button[data-m]');
     if (mb) { state.i = Math.max(0, Math.min(state.months.length - 1, state.i + Number(mb.dataset.m))); render(); return; }
     var b = e.target.closest('button[data-dec]');
@@ -285,7 +352,7 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
 
   run('topData', KEY).then(function (json) {
     var data = JSON.parse(json);
-    state.items = data.items; state.decider = data.decider; state.size = data.size;
+    state.items = data.items; state.apps = data.apps || {}; state.decider = data.decider; state.size = data.size;
     var ms = {}; data.items.forEach(function (t) { ms[t.month] = 1; });
     state.months = Object.keys(ms).sort().reverse();
     if (['Mikkas', 'Danielle'].indexOf(WHO) < 0 && WHO !== state.decider) WHO = 'Danielle';
