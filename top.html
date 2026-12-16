@@ -262,7 +262,7 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
 
   function itemHtml(t) {
     var dk = t.decision ? t.decision.split(' ')[0] : '';
-    var dec = canDecide() && !t.old
+    var dec = canDecide() && !t.old && !t.live
       ? '<div class="dec"><span class="label">Your decision</span>' + ['Sign', 'Ask for info', 'Pass'].map(function (d) {
           return '<button type="button" class="btn ' + d.split(' ')[0] + (t.decision === d ? ' cur' : '') + '" data-dec="' + esc(d) + '">' + esc(d) + '</button>';
         }).join('') + '<span class="saved" aria-live="polite"></span></div>' +
@@ -271,6 +271,7 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
       : '';
     var result = t.old
       ? '<div class="result"><b>Top 5 · picked to sign</b></div>'
+      : t.live ? '<div class="result"><b>So far</b> · ' + esc(state.decider) + ' decides when the month closes on the 1st</div>'
       : t.decision
       ? '<div class="result"><b>' + esc(state.decider) + ': ' + esc(t.decision) + '</b>' + (t.comment ? ' · <q>' + esc(t.comment) + '</q>' : '') +
         (t.decision === 'Pass' ? (t.emailed ? ' · artist has had the "not this time" email' : ' · the artist gets the "not this time" email at the next 11:00 run (if none of their other tracks is still in play)') : ' · nothing sent to the artist') + '</div>'
@@ -285,32 +286,46 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
       (t.app && state.apps[t.app] ? '<a class="applink" href="#' + appId(t.app) + '" data-app="' + appId(t.app) + '">See ' + esc(state.apps[t.app].artist) + '’s full application ↓</a>' : '') + '</article>';
   }
 
+  function navHtml(m) {
+    return '<div class="month-nav"><button class="btn" data-m="1" aria-label="Previous month"' + (state.i >= state.months.length - 1 ? ' disabled' : '') + '>←</button>' +
+      '<h2>' + esc(monthLabel(m)) + '</h2><button class="btn" data-m="-1" aria-label="Next month"' + (state.i === 0 ? ' disabled' : '') + '>→</button></div>';
+  }
+  function appsHtml(list) {
+    var keys = [];
+    list.forEach(function (t) { if (t.app && keys.indexOf(t.app) < 0) keys.push(t.app); });
+    return keys.length ? '<div class="sec">The applications (' + keys.length + ' artist' + (keys.length === 1 ? '' : 's') + ')</div>' +
+      '<p class="meta" style="margin:-4px 0 14px">Everything each artist sent us, with the top tracks marked. Open an artist to listen.</p>' +
+      keys.map(function (k) { return appHtml(k, list); }).join('') : '';
+  }
+
   function render() {
     if (!state.months.length) { main.innerHTML = '<p class="empty">No top 10 yet. The first one arrives on the 1st, when the month closes.</p>'; return; }
     var m = state.months[state.i];
-    var list = state.items.filter(function (t) { return t.month === m; }).sort(function (a, b) { return a.rank - b.rank; });
+    var all = state.items.filter(function (t) { return t.month === m; });
+    var live = all.length && all[0].live, waiting = (state.live || {})[m] || 0;
+    var list = all.filter(function (t) { return !t.empty; }).sort(function (a, b) { return a.rank - b.rank; });
     var old = list.length && list[0].old;
+    if (live) {
+      var nx = m.split('-'), close = new Date(Number(nx[0]), Number(nx[1]), 1).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+      main.innerHTML = navHtml(m) +
+        '<p class="meta" style="margin:-6px 0 20px">Live ranking so far: ' + (list.length > 1 ? 'the ' + list.length + ' best tracks' : list.length ? 'the best track' : 'no tracks yet') +
+        ' of ' + esc(monthLabel(m)) + ' rated by Danielle and Furkan.' + (waiting ? ' ' + waiting + ' more track' + (waiting === 1 ? ' is' : 's are') + ' still waiting for both ratings.' : '') +
+        ' The final top ' + state.size + ' is set on ' + esc(close) + ', and then ' + esc(state.decider) + ' decides.</p>' +
+        list.map(itemHtml).join('') + appsHtml(list);
+      hydrateSoundCloud(main); return;
+    }
     var open = old ? 0 : list.filter(function (t) { return !t.decision; }).length;
     var now = new Date(), next = new Date(now.getFullYear(), now.getMonth() + 1, 1);
     var upcoming = '<p class="meta" style="margin:0 0 14px">The top ' + state.size + ' of ' + esc(now.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })) +
       ' arrives on 1 ' + esc(next.toLocaleDateString('en-GB', { month: 'long' })) + ', when the month closes.</p>';
-    main.innerHTML =
-      '<div class="month-nav"><button class="btn" data-m="1" aria-label="Previous month"' + (state.i >= state.months.length - 1 ? ' disabled' : '') + '>←</button>' +
-      '<h2>' + esc(monthLabel(m)) + '</h2><button class="btn" data-m="-1" aria-label="Next month"' + (state.i === 0 ? ' disabled' : '') + '>→</button></div>' +
+    main.innerHTML = navHtml(m) +
       (state.i === 0 ? upcoming : '') +
       (old ? '<p class="meta" style="margin:-6px 0 20px">The top ' + list.length + ' of ' + esc(monthLabel(m)) + ', rated by Danielle and Mikkas. These are the tracks picked to sign.</p>' :
       '<p class="meta" style="margin:-6px 0 20px">' + (list.length < state.size ? 'The ' + list.length + ' best tracks' : 'The ' + state.size + ' best tracks') +
       ' of ' + esc(monthLabel(m)) + ', rated by Danielle and Furkan. ' +
       (canDecide() ? (open ? open + ' still need your decision. ' : 'All decided, thank you. ') + 'Nothing you choose here is sent to the artist; Danielle sees your decisions here and follows up. Only a Pass lets the system send the artist a kind "not this time" email, at 11:00 each day, so you can still change it until then.'
                    : (open ? open + ' still open.' : 'All decided.')) + '</p>') +
-      list.map(itemHtml).join('') +
-      (function () {
-        var seen = [], keys = [];
-        list.forEach(function (t) { if (t.app && seen.indexOf(t.app) < 0) { seen.push(t.app); keys.push(t.app); } });
-        return keys.length ? '<div class="sec">The applications (' + keys.length + ' artist' + (keys.length === 1 ? '' : 's') + ')</div>' +
-          '<p class="meta" style="margin:-4px 0 14px">Everything each artist sent us, with the top tracks marked. Open an artist to listen.</p>' +
-          keys.map(function (k) { return appHtml(k, list); }).join('') : '';
-      })();
+      list.map(itemHtml).join('') + appsHtml(list);
     hydrateSoundCloud(main);
   }
 
@@ -352,7 +367,7 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
 
   run('topData', KEY).then(function (json) {
     var data = JSON.parse(json);
-    state.items = data.items; state.apps = data.apps || {}; state.decider = data.decider; state.size = data.size;
+    state.items = data.items; state.apps = data.apps || {}; state.live = data.live || {}; state.decider = data.decider; state.size = data.size;
     var ms = {}; data.items.forEach(function (t) { ms[t.month] = 1; });
     state.months = Object.keys(ms).sort().reverse();
     if (['Mikkas', 'Danielle'].indexOf(WHO) < 0 && WHO !== state.decider) WHO = 'Danielle';
