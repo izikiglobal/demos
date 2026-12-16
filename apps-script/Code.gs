@@ -945,7 +945,66 @@ function topData(key) {
              decision: r['Decision'] || '', comment: r['Decision comment'] || '', decidedAt: iso_(r['Decided at']),
              emailed: !!d['Artist emailed'] };
   });
-  return JSON.stringify({ items: items, decider: CONFIG.DECIDER, size: CONFIG.TOP_SIZE });
+  items = items.concat(oldTop5Items_(demos));
+  return JSON.stringify({ items: items, apps: topApps_(items, demos), decider: CONFIG.DECIDER, size: CONFIG.TOP_SIZE });
+}
+
+/** The full application of every artist with a track in a top list: who they are + every track they sent
+ *  (all their submissions, matched by email), with everyone's ratings. Items get an "app" key pointing here. */
+function topApps_(items, demos) {
+  var all = {};
+  rows_(ratingsSheet_()).forEach(function (r) {
+    var k = r['Demo ID'] + '#' + Number(r['Track #']);
+    (all[k] = all[k] || []).push({ who: r['Listener'], stars: Number(r['IZIKI fit']), comment: String(r['Comment'] || '') });
+  });
+  var keyOf = function (d, id) { return String(d['Email'] || id).trim().toLowerCase(); };
+  var apps = {};
+  items.forEach(function (t) {
+    var d = demos[t.id]; if (!d) return;
+    var k = keyOf(d, t.id); t.app = k;
+    if (apps[k]) return;
+    var mine = Object.keys(demos).map(function (id) { return demos[id]; })
+      .filter(function (x) { return keyOf(x, x['ID']) === k; })
+      .sort(function (a, b) { return new Date(a['Received']) - new Date(b['Received']); });
+    var last = mine[mine.length - 1] || d;
+    apps[k] = {
+      artist: last['Artist'], realName: last['Real name'], email: last['Email'], location: last['Location'], bio: last['Bio'] || '',
+      beatport: last['Beatport'], soundcloud: last['SoundCloud'], spotify: last['Spotify'], instagram: last['Instagram'], website: last['Website'],
+      demos: mine.map(function (x) {
+        return { id: x['ID'], received: iso_(x['Received']), releaseType: x['Release type'] || '', previous: x['Previous releases'] || '', note: x['Note'] || '',
+                 tracks: tracks_(x).map(function (tr) {
+                   return { n: tr.n, title: tr.title, url: tr.url, style: tr.style, bpm: tr.bpm, ratings: all[x['ID'] + '#' + tr.n] || [] };
+                 }) };
+      })
+    };
+  });
+  return apps;
+}
+
+/** The old monthly top 5 (before the Top 10, up to November 2026), read-only, from the "Demo of the month" tab.
+ *  Ratings shown are the ones given then (Danielle and Mikkas). */
+function oldTop5Items_(demos) {
+  var all = {};
+  rows_(ratingsSheet_()).forEach(function (r) {
+    var k = r['Demo ID'] + '#' + Number(r['Track #']);
+    (all[k] = all[k] || {})[r['Listener']] = { stars: Number(r['IZIKI fit']), comment: String(r['Comment'] || '') };
+  });
+  var out = [];
+  rows_(picksSheet_()).forEach(function (r) {
+    var m = String(r['Month']).match(/^(.+?)\s*·\s*#(\d+)/); if (!m) return;
+    var when = new Date('1 ' + m[1]); if (isNaN(when)) return;
+    var month = ym_(when);
+    if (month >= CONFIG.FLOW_START) return;
+    var d = demos[r['Demo ID']] || {}, link = String(r['Listen link'] || ''), ts = tracks_(d);
+    var t = ts.filter(function (x) { return x.url === link; })[0] || ts.filter(function (x) { return x.title === r['Track']; })[0] || {};
+    var rs = all[r['Demo ID'] + '#' + (t.n || 1)] || {};
+    out.push({ row: 0, old: true, month: month, rank: Number(m[2]), id: r['Demo ID'], n: t.n || 1,
+               title: r['Track'], artist: r['Artist'], style: t.style || '', bpm: t.bpm || '', url: link,
+               avg: Number(r['IZIKI fit (avg)']),
+               ratings: Object.keys(rs).map(function (p) { return { who: p, stars: rs[p].stars, comment: rs[p].comment }; }),
+               decision: '', comment: '', decidedAt: '', emailed: false });
+  });
+  return out;
 }
 
 /** Mikkas's decision on one Top 10 track. Emails Danielle; never emails the artist directly. */
