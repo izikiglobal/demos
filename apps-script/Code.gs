@@ -945,8 +945,34 @@ function topData(key) {
              decision: r['Decision'] || '', comment: r['Decision comment'] || '', decidedAt: iso_(r['Decided at']),
              emailed: !!d['Artist emailed'] };
   });
-  items = items.concat(oldTop5Items_(demos));
-  return JSON.stringify({ items: items, apps: topApps_(items, demos), decider: CONFIG.DECIDER, size: CONFIG.TOP_SIZE });
+  var live = liveTopItems_(demos, rated);
+  items = items.concat(oldTop5Items_(demos), live.items);
+  return JSON.stringify({ items: items, apps: topApps_(items, demos), live: live.waiting, decider: CONFIG.DECIDER, size: CONFIG.TOP_SIZE });
+}
+
+/** The open month(s) so far, ranked the same way closeMonth_ will rank them on the 1st (read-only, no decisions yet). */
+function liveTopItems_(demos, rated) {
+  var pools = poolMonths_(), closed = lastClosed_(), by = {}, waiting = {};
+  Object.keys(pools).forEach(function (k) {
+    var m = pools[k]; if (!(m >= CONFIG.FLOW_START && m > closed)) return;
+    var id = k.split('#')[0], n = Number(k.split('#')[1]), d = demos[id]; if (!d) return;
+    var rs = rated[k] || {}, who = CONFIG.TEAM.filter(function (p) { return rs[p]; });
+    if (who.length < CONFIG.TEAM.length) { waiting[m] = (waiting[m] || 0) + 1; return; }
+    (by[m] = by[m] || []).push({ id: id, n: n, d: d, t: tracks_(d)[n - 1] || {}, rs: rs,
+      avg: who.reduce(function (s, p) { return s + rs[p].stars; }, 0) / who.length });
+  });
+  var items = [];
+  Object.keys(by).forEach(function (m) {
+    by[m].sort(function (a, b) { return (b.avg - a.avg) || (new Date(a.d['Received']) - new Date(b.d['Received'])); });
+    by[m].slice(0, CONFIG.TOP_SIZE).forEach(function (x, i) {
+      items.push({ row: 0, live: true, month: m, rank: i + 1, id: x.id, n: x.n, title: x.t.title, artist: x.d['Artist'],
+                   style: x.t.style || '', bpm: x.t.bpm || '', url: x.t.url, avg: Math.round(x.avg * 10) / 10,
+                   ratings: CONFIG.TEAM.map(function (p) { return { who: p, stars: x.rs[p].stars, comment: x.rs[p].comment }; }),
+                   decision: '', comment: '', decidedAt: '', emailed: false });
+    });
+  });
+  Object.keys(waiting).forEach(function (m) { if (!by[m]) items.push({ row: 0, live: true, empty: true, month: m, rank: 0 }); });
+  return { items: items, waiting: waiting };
 }
 
 /** The full application of every artist with a track in a top list: who they are + every track they sent
