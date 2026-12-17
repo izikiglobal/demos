@@ -7,7 +7,7 @@
  *    rates its IZIKI fit (1–5 stars).
  * 3. On the 1st of every month, closes last month: the 10 best tracks (rated by both
  *    listeners) go to the private Top 10 panel for Mikkas; tracks not rated by both
- *    move to the next month. Artists whose tracks are out get a kind "not this time" email.
+ *    move to the next month. No automatic emails to artists; Danielle contacts them.
  *
  * Files in this project: Code.gs (this file) and Room.html. See README.md.
  */
@@ -25,7 +25,8 @@ var CONFIG = {
                                         // (filled in the live script only; keep personal emails out of GitHub)
   LIMITED: ['Furkan'],                  // listeners with their own key: they only get this month's open tracks, can only rate as themselves
   TOP_URL: 'https://izikiglobal.github.io/demos/top.html', // private Top 10 panel
-  DECIDER: 'Mikkas',                    // decides on the monthly Top 10 (Sign / Ask for info / Pass)
+  AUTO_ARTIST_EMAILS: false,            // off since 17 Dec 2026: no automatic "not this time" emails; Danielle contacts artists
+  DECIDER: 'Mikkas',                    // decides on the monthly Top 10 (Sign / Pass / Hold)
   TOP_EMAILS: {},                       // who gets the Top 10 panel, e.g. { Mikkas: '…', Danielle: '…' } (live script only)
   TOP_SIZE: 10,
   FLOW_START: '2026-12',                // Top 10 + carry-over + artist emails apply to demos from this month on
@@ -795,19 +796,17 @@ function kitLinks() {
 // - On the 1st, last month closes: tracks rated by both are ranked by their average;
 //   the 10 best go to the Top 10 panel (top.html) for Mikkas. Tracks not rated by both
 //   (or not rated at all) move to the next month and keep the ratings they have.
-// - Mikkas picks Sign / Ask for info (with a comment) / Pass. Nothing goes to the artist
-//   from Sign or Ask for info; Danielle gets one email when all tracks of the month are decided.
-// - An artist gets the "not this time" email once every track they sent is out
-//   (rated by both and not in the Top 10, or Passed by Mikkas) and none of their tracks
-//   is Sign, Ask for info, or still waiting. Sent daily at 11:00, so a Pass can be
-//   changed until then.
+// - Mikkas picks Sign / Pass / Hold. Nothing goes to the artist from any decision;
+//   Danielle gets one email when all tracks of the month are decided and contacts the artists.
+// - Automatic "not this time" emails to artists are OFF (CONFIG.AUTO_ARTIST_EMAILS).
+//   Danielle contacts the artists herself and asks for rejection emails when needed.
 // =====================================================================
 var TOP_SHEET = 'Top 10';
 var TOP_HEADERS = ['Month', 'Rank', 'Demo ID', 'Track #', 'Track', 'Artist', 'Email', 'Style', 'Listen link',
                    'IZIKI fit (avg)', 'Ratings', 'Decision', 'Decision comment', 'Decided at'];
 var MOVES_SHEET = 'Moved to next month';
 var MOVES_HEADERS = ['Moved at', 'Demo ID', 'Track #', 'Track', 'Artist', 'From', 'To', 'Ratings then'];
-var TOP_DECISIONS = ['Sign', 'Ask for info', 'Pass'];
+var TOP_DECISIONS = ['Sign', 'Pass', 'Hold'];
 
 function topSheet_() { return tab_(TOP_SHEET, TOP_HEADERS); }
 function movesSheet_() { return tab_(MOVES_SHEET, MOVES_HEADERS); }
@@ -904,7 +903,7 @@ function topReadyEmail_(m, top, outCount, movedCount) {
   topLinks_().forEach(function (l) {
     if (!l.email) return;
     var ask = l.who === CONFIG.DECIDER
-      ? '<p>The ' + esc_(name) + ' top ' + CONFIG.TOP_SIZE + ' is ready for you. For each track, choose <b>Sign</b>, <b>Ask for info</b> or <b>Pass</b>. Nothing is sent to the artist when you decide; Danielle follows up.</p>'
+      ? '<p>The ' + esc_(name) + ' top ' + CONFIG.TOP_SIZE + ' is ready for you. For each track, choose <b>Sign</b>, <b>Pass</b> or <b>Hold</b>. Nothing is sent to the artist when you decide; Danielle contacts the artists.</p>'
       : '<p>The ' + esc_(name) + ' top ' + CONFIG.TOP_SIZE + ' is ready. ' + esc_(CONFIG.DECIDER) + ' has been asked to decide.</p>';
     MailApp.sendEmail({ to: l.email, name: CONFIG.LABEL_NAME,
       subject: 'IZIKI · Top ' + CONFIG.TOP_SIZE + ' of ' + name + (l.who === CONFIG.DECIDER ? ' · your decision' : ''),
@@ -1039,7 +1038,6 @@ function decideTrack(key, who, row, decision, comment) {
   if (who !== CONFIG.DECIDER) throw new Error('Only ' + CONFIG.DECIDER + ' can decide here');
   if (TOP_DECISIONS.indexOf(decision) < 0) throw new Error('Unknown decision');
   comment = s_(comment);
-  if (decision === 'Ask for info' && !comment) throw new Error('Please write what you want to know');
   var sh = topSheet_(); row = Number(row);
   if (!(row >= 2 && row <= sh.getLastRow())) throw new Error('Track not found');
   var c = TOP_HEADERS.indexOf('Decision') + 1;
@@ -1068,9 +1066,9 @@ function allDecidedEmail_(m) {
       subject: 'IZIKI · Top ' + CONFIG.TOP_SIZE + ' of ' + monthName_(m) + ' · all decisions done',
       htmlBody: '<div style="font-family:Georgia,serif;color:#2b2522;line-height:1.55">' +
         '<p style="font:800 12px Arial,sans-serif;letter-spacing:.2em;color:#ea6356">TOP ' + CONFIG.TOP_SIZE + ' · ' + esc_(monthName_(m).toUpperCase()) + ' · ALL DECIDED</p>' +
-        '<p>Hi ' + esc_(l.who) + ',</p><p>All ' + rows.length + ' tracks have a decision: ' + count('Sign') + ' Sign, ' + count('Ask for info') + ' Ask for info, ' + count('Pass') + ' Pass.</p>' +
+        '<p>Hi ' + esc_(l.who) + ',</p><p>All ' + rows.length + ' tracks have a decision: ' + count('Sign') + ' Sign, ' + count('Pass') + ' Pass, ' + count('Hold') + ' Hold.</p>' +
         list +
-        '<p style="color:#9a8a72;font-size:13px">Sign and Ask for info: nothing has been sent to the artists, over to you. Pass: those artists get the "not this time" email at the next 11:00 run (unless another of their tracks is still in play).</p>' +
+        '<p style="color:#9a8a72;font-size:13px">Nothing has been sent to the artists. Over to you.</p>' +
         '<p><a href="' + esc_(l.url) + '" style="font:800 16px Arial,sans-serif;color:#ea6356">Open the Top ' + CONFIG.TOP_SIZE + ' →</a></p></div>' });
   });
 }
@@ -1078,6 +1076,7 @@ function allDecidedEmail_(m) {
 // ---------- "not this time" email to artists ----------
 /** Daily at 11:00 (and right after a month closes). */
 function sendArtistEmails() {
+  if (!CONFIG.AUTO_ARTIST_EMAILS) { console.log('Automatic artist emails are off (Danielle contacts artists herself).'); return; }
   var lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
     var closed = lastClosed_(), pools = poolMonths_(), sh = sheet_(), rows = rows_(sh);
@@ -1108,7 +1107,7 @@ function sendArtistEmails() {
   } finally { lock.releaseLock(); }
 }
 
-/** 'out' (can be told), 'keep' (Sign / Ask for info) or 'wait' (still being rated or decided). */
+/** 'out' (can be told), 'keep' (Sign / Hold) or 'wait' (still being rated or decided). */
 function trackOutcome_(k, pools, top, closed) {
   var m = pools[k];
   if (!m || m > closed) return 'wait';
@@ -1164,7 +1163,7 @@ function sendNewLinks() {
     if (!l.email) return;
     var body = l.who === CONFIG.DECIDER
       ? '<p>This is your private IZIKI Top ' + CONFIG.TOP_SIZE + ' page. On the 1st of each month it shows the ' + CONFIG.TOP_SIZE + ' best tracks of the month before, and you\'ll get an email asking you to decide.</p>' +
-        '<p>For each track choose <b>Sign</b>, <b>Ask for info</b> (write what you want to know) or <b>Pass</b>. Your decision isn\'t sent to the artist; Danielle sees it and follows up. A Pass lets the system send the artist a kind "not this time" email (sent at 11:00 each day).</p>'
+        '<p>For each track choose <b>Sign</b>, <b>Pass</b> or <b>Hold</b>. Nothing is sent to the artist; Danielle sees your decisions and contacts the artists.</p>'
       : '<p>This is your view of the IZIKI Top ' + CONFIG.TOP_SIZE + ' page, where ' + esc_(CONFIG.DECIDER) + ' decides on the best tracks each month. You\'ll get one email when all tracks of the month are decided.</p>';
     MailApp.sendEmail({ to: l.email, name: CONFIG.LABEL_NAME, subject: 'IZIKI · Your Top ' + CONFIG.TOP_SIZE + ' link',
       htmlBody: '<div style="font-family:Georgia,serif;color:#2b2522;line-height:1.55"><p>Hi ' + esc_(l.who) + ',</p>' + body +
