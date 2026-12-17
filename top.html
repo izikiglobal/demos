@@ -149,6 +149,9 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
 .result b{color:var(--ink);font-family:var(--display)}
 .result q{font-style:italic}
 .month-nav .btn:disabled{opacity:.35;cursor:default}
+.countdown{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;background:var(--ground-2);border-left:3px solid var(--marigold);border-radius:4px;padding:14px 18px;margin:0 0 18px}
+.countdown b{font-family:var(--display);font-weight:800;font-size:1.05rem}
+.countdown span{color:var(--marigold);font-family:var(--display);font-weight:800}
 .rej{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:12px;font-size:.9rem}
 .rej .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .rej .ask2{display:none;gap:8px;color:var(--muted)}
@@ -321,6 +324,16 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
       '<div class="row"><button type="button" class="btn primary" data-rejyes>Yes, send it</button><button type="button" class="btn" data-rejno>Cancel</button></div></div></div>';
   }
 
+  // Mikkas only: when the decisions for month m open (the 1st of the next month), with days to go
+  function countdownHtml(m) {
+    if (!canDecide()) return '';
+    var p = m.split('-'), open = new Date(Number(p[0]), Number(p[1]), 1), now = new Date();
+    var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    var days = Math.round((open - today) / 864e5); if (days < 1) return '';
+    return '<div class="countdown"><b>Your decisions for ' + esc(new Date(Number(p[0]), Number(p[1]) - 1, 1).toLocaleDateString('en-GB', { month: 'long' })) +
+      ' open on ' + esc(open.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })) + '</b><span>' + (days === 1 ? 'Tomorrow' : days + ' days to go') + '</span></div>';
+  }
+
   function navHtml(m) {
     return '<div class="month-nav"><button class="btn" data-m="1" aria-label="Previous month"' + (state.i >= state.months.length - 1 ? ' disabled' : '') + '>←</button>' +
       '<h2>' + esc(monthLabel(m)) + '</h2><button class="btn" data-m="-1" aria-label="Next month"' + (state.i === 0 ? ' disabled' : '') + '>→</button></div>';
@@ -342,7 +355,7 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
     var old = list.length && list[0].old;
     if (live) {
       var nx = m.split('-'), close = new Date(Number(nx[0]), Number(nx[1]), 1).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
-      main.innerHTML = navHtml(m) +
+      main.innerHTML = navHtml(m) + countdownHtml(m) +
         '<p class="meta" style="margin:-6px 0 20px">Live ranking so far: ' + (list.length > 1 ? 'the ' + list.length + ' best tracks' : list.length ? 'the best track' : 'no tracks yet') +
         ' of ' + esc(monthLabel(m)) + ' rated by Danielle and Furkan.' + (waiting ? ' ' + waiting + ' more track' + (waiting === 1 ? ' is' : 's are') + ' still waiting for both ratings.' : '') +
         ' The final top ' + state.size + ' is set on ' + esc(close) + ', and then ' + esc(state.decider) + ' decides.</p>' +
@@ -354,7 +367,7 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
     var upcoming = '<p class="meta" style="margin:0 0 14px">The top ' + state.size + ' of ' + esc(now.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })) +
       ' arrives on 1 ' + esc(next.toLocaleDateString('en-GB', { month: 'long' })) + ', when the month closes.</p>';
     main.innerHTML = navHtml(m) +
-      (state.i === 0 ? upcoming : '') +
+      (state.i === 0 ? (canDecide() ? (open ? '' : countdownHtml(now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0'))) : upcoming) : '') +
       (old ? '<p class="meta" style="margin:-6px 0 20px">The top ' + list.length + ' of ' + esc(monthLabel(m)) + ', rated by Danielle and Mikkas. These are the tracks picked to sign.</p>' :
       '<p class="meta" style="margin:-6px 0 20px">' + (list.length < state.size ? 'The ' + list.length + ' best tracks' : 'The ' + state.size + ' best tracks') +
       ' of ' + esc(monthLabel(m)) + ', rated by Danielle and Furkan. ' +
@@ -413,6 +426,15 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
     state.items = data.items; state.apps = data.apps || {}; state.live = data.live || {}; state.decider = data.decider; state.size = data.size;
     var ms = {}; data.items.forEach(function (t) { ms[t.month] = 1; });
     state.months = Object.keys(ms).sort().reverse();
+    // Open on the newest closed month if it still has tracks to decide, or if it closed this month
+    var nowD = new Date(), lastM = new Date(nowD.getFullYear(), nowD.getMonth() - 1, 1);
+    lastM = lastM.getFullYear() + '-' + String(lastM.getMonth() + 1).padStart(2, '0');
+    for (var k = 0; k < state.months.length; k++) {
+      var its = state.items.filter(function (t) { return t.month === state.months[k] && !t.live && !t.old && !t.empty; });
+      if (!its.length) continue;
+      if (state.months[k] === lastM || its.some(function (t) { return !t.decision; })) state.i = k;
+      break;
+    }
     if (['Mikkas', 'Danielle'].indexOf(WHO) < 0 && WHO !== state.decider) WHO = 'Danielle';
     document.getElementById('whoLine').innerHTML = 'Listening as <b>' + esc(WHO) + '</b>';
     render();
