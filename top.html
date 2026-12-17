@@ -371,7 +371,7 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
       (old ? '<p class="meta" style="margin:-6px 0 20px">The top ' + list.length + ' of ' + esc(monthLabel(m)) + ', rated by Danielle and Mikkas. These are the tracks picked to sign.</p>' :
       '<p class="meta" style="margin:-6px 0 20px">' + (list.length < state.size ? 'The ' + list.length + ' best tracks' : 'The ' + state.size + ' best tracks') +
       ' of ' + esc(monthLabel(m)) + ', rated by Danielle and Furkan. ' +
-      (canDecide() ? (open ? open + ' still need your decision. ' : 'All decided, thank you. ') + 'Choose Sign, Pass or Hold. Nothing is sent to the artists; Danielle sees your decisions here and contacts them. You can change a decision at any time.'
+      (canDecide() ? (open ? open + ' still need your decision. ' : '') + 'Choose Sign, Pass or Hold. Nothing is sent to the artists; Danielle sees your decisions here and contacts them. You can change a decision at any time.'
                    : (open ? open + ' still waiting for ' + esc(state.decider) + '’s decision. ' : 'All decided by ' + esc(state.decider) + '. ') + 'Nothing has been sent to the artists. For a Pass or Hold you can send the artist a rejection email: one email per artist, covering every track they sent.') + '</p>' +
       (canDecide() ? '' : '<div class="tally">' + ['Sign', 'Pass', 'Hold'].map(function (d) { var n = list.filter(function (t) { return t.decision === d; }).length; return '<span class="' + d + '">' + n + ' ' + d + '</span>'; }).join('') +
         (open ? '<span>' + open + ' waiting</span>' : '') + '</div>')) +
