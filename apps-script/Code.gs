@@ -120,7 +120,7 @@ function doPost(e) {
 
 // ---------- Listening Room API (called from room.html on GitHub Pages, or Room.html) ----------
 var ROOM_FNS = { roomData: roomData, rateTrack: rateTrack, setStatus: setStatus, saveNotes: saveNotes, kitData: kitData,
-                 topData: topData, decideTrack: decideTrack };
+                 topData: topData, decideTrack: decideTrack, rejectArtist: rejectArtist };
 
 function roomApi_(d) {
   var fn = ROOM_FNS[d.action];
@@ -799,7 +799,8 @@ function kitLinks() {
 // - Mikkas picks Sign / Pass / Hold. Nothing goes to the artist from any decision;
 //   Danielle gets one email when all tracks of the month are decided and contacts the artists.
 // - Automatic "not this time" emails to artists are OFF (CONFIG.AUTO_ARTIST_EMAILS).
-//   Danielle contacts the artists herself and asks for rejection emails when needed.
+//   Danielle contacts the artists herself. In her Top 10 panel she has a "Send rejection email"
+//   button (rejectArtist): one email per artist covering all the tracks they sent.
 // =====================================================================
 var TOP_SHEET = 'Top 10';
 var TOP_HEADERS = ['Month', 'Rank', 'Demo ID', 'Track #', 'Track', 'Artist', 'Email', 'Style', 'Listen link',
@@ -942,7 +943,7 @@ function topData(key) {
              avg: Number(r['IZIKI fit (avg)']),
              ratings: CONFIG.TEAM.filter(function (p) { return rs[p]; }).map(function (p) { return { who: p, stars: rs[p].stars, comment: rs[p].comment }; }),
              decision: r['Decision'] || '', comment: r['Decision comment'] || '', decidedAt: iso_(r['Decided at']),
-             emailed: !!d['Artist emailed'] };
+             email: d['Email'] || r['Email'] || '', emailed: iso_(d['Artist emailed']) };
   });
   var live = liveTopItems_(demos, rated);
   items = items.concat(oldTop5Items_(demos), live.items);
@@ -996,7 +997,7 @@ function topApps_(items, demos) {
       artist: last['Artist'], realName: last['Real name'], email: last['Email'], location: last['Location'], bio: last['Bio'] || '',
       beatport: last['Beatport'], soundcloud: last['SoundCloud'], spotify: last['Spotify'], instagram: last['Instagram'], website: last['Website'],
       demos: mine.map(function (x) {
-        return { id: x['ID'], received: iso_(x['Received']), releaseType: x['Release type'] || '', previous: x['Previous releases'] || '', note: x['Note'] || '',
+        return { id: x['ID'], received: iso_(x['Received']), emailed: iso_(x['Artist emailed']), inFlow: ym_(x['Received']) >= CONFIG.FLOW_START, releaseType: x['Release type'] || '', previous: x['Previous releases'] || '', note: x['Note'] || '',
                  tracks: tracks_(x).map(function (tr) {
                    return { n: tr.n, title: tr.title, url: tr.url, style: tr.style, bpm: tr.bpm, ratings: all[x['ID'] + '#' + tr.n] || [] };
                  }) };
@@ -1030,6 +1031,41 @@ function oldTop5Items_(demos) {
                decision: '', comment: '', decidedAt: '', emailed: false });
   });
   return out;
+}
+
+/**
+ * Danielle's button in the Top 10 panel: ONE "not this time" email to the artist of this track,
+ * naming every track that artist sent (Dec 2026 on) that hasn't had a rejection email yet.
+ * Marks all those demos as emailed, so the artist never gets a second email for the same tracks.
+ */
+function rejectArtist(key, who, row) {
+  checkTopKey_(key);
+  if (who === CONFIG.DECIDER) throw new Error('Only Danielle sends rejection emails');
+  var lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    var top = topSheet_(); row = Number(row);
+    if (!(row >= 2 && row <= top.getLastRow())) throw new Error('Track not found');
+    var tv = top.getRange(row, 1, 1, TOP_HEADERS.length).getValues()[0], t = {};
+    TOP_HEADERS.forEach(function (h, i) { t[h] = tv[i]; });
+    var sh = sheet_(), rows = rows_(sh), id = String(t['Demo ID']);
+    var demo = rows.filter(function (r) { return String(r['ID']) === id; })[0];
+    if (!demo) throw new Error('Demo not found');
+    var email = String(demo['Email'] || '').trim().toLowerCase();
+    if (!email) throw new Error('This demo has no email address');
+    var col = HEADERS.indexOf('Artist emailed') + 1, due = [], titles = [], last = null;
+    rows.forEach(function (r, i) {
+      if (!r['ID'] || String(r['Email'] || '').trim().toLowerCase() !== email) return;
+      if (ym_(r['Received']) < CONFIG.FLOW_START) return;
+      if (r['Artist emailed']) { last = r['Artist emailed']; return; }
+      due.push(i + 2);
+      tracks_(r).forEach(function (x) { if (x.title) titles.push(x.title); });
+    });
+    if (!due.length) throw new Error('Already sent' + (last instanceof Date ? ' on ' + Utilities.formatDate(last, CONFIG.TIMEZONE, 'd MMM yyyy') : ''));
+    notThisTimeEmail_(String(demo['Email']).trim(), demo['Artist'], titles);
+    var now = new Date();
+    due.forEach(function (n) { sh.getRange(n, col).setValue(now); });
+    return JSON.stringify({ sentAt: now.toISOString(), to: email, tracks: titles });
+  } finally { lock.releaseLock(); }
 }
 
 /** Mikkas's decision on one Top 10 track. Emails Danielle; never emails the artist directly. */
