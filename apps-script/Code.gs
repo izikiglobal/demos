@@ -7,7 +7,8 @@
  *    rates its IZIKI fit (1–5 stars).
  * 3. On the 1st of every month, closes last month: the 10 best tracks (rated by both
  *    listeners) go to the private Top 10 panel for Mikkas; tracks not rated by both
- *    move to the next month. No automatic emails to artists; Danielle contacts them.
+ *    move to the next month. Artists who missed the top 10 get an automatic "not this time" email
+ *    once Mikkas has decided every top-10 track of that month; top-10 artists are Danielle's to contact.
  *
  * Files in this project: Code.gs (this file) and Room.html. See README.md.
  */
@@ -25,7 +26,7 @@ var CONFIG = {
                                         // (filled in the live script only; keep personal emails out of GitHub)
   LIMITED: ['Furkan'],                  // listeners with their own key: they only get this month's open tracks, can only rate as themselves
   TOP_URL: 'https://izikiglobal.github.io/demos/top.html', // private Top 10 panel
-  AUTO_ARTIST_EMAILS: false,            // off since 17 Dec 2026: no automatic "not this time" emails; Danielle contacts artists
+  AUTO_ARTIST_EMAILS: true,             // automatic "not this time" email ONLY to artists who missed the top 10, once the month is fully decided
   DECIDER: 'Mikkas',                    // decides on the monthly Top 10 (Sign / Pass / Hold)
   TOP_EMAILS: {},                       // who gets the Top 10 panel, e.g. { Mikkas: '…', Danielle: '…' } (live script only)
   TOP_SIZE: 10,
@@ -798,9 +799,12 @@ function kitLinks() {
 //   (or not rated at all) move to the next month and keep the ratings they have.
 // - Mikkas picks Sign / Pass / Hold. Nothing goes to the artist from any decision;
 //   Danielle gets one email when all tracks of the month are decided and contacts the artists.
-// - Automatic "not this time" emails to artists are OFF (CONFIG.AUTO_ARTIST_EMAILS).
-//   Danielle contacts the artists herself. In her Top 10 panel she has a "Send rejection email"
-//   button (rejectArtist): one email per artist covering all the tracks they sent.
+// - Artists with a track in the top 10: never emailed automatically. Danielle contacts them; for a
+//   track Mikkas passed she has a "Send rejection email" button (rejectArtist): one email per artist
+//   covering all the tracks they sent.
+// - Artists who missed the top 10: one automatic "not this time" email (sendArtistEmails) once
+//   Mikkas has decided every top-10 track of that month, covering all the tracks they sent.
+//   Never if any of their tracks is in a top 10 or still waiting (carried over / open month).
 // =====================================================================
 var TOP_SHEET = 'Top 10';
 var TOP_HEADERS = ['Month', 'Rank', 'Demo ID', 'Track #', 'Track', 'Artist', 'Email', 'Style', 'Listen link',
@@ -1047,6 +1051,7 @@ function rejectArtist(key, who, row) {
     if (!(row >= 2 && row <= top.getLastRow())) throw new Error('Track not found');
     var tv = top.getRange(row, 1, 1, TOP_HEADERS.length).getValues()[0], t = {};
     TOP_HEADERS.forEach(function (h, i) { t[h] = tv[i]; });
+    if (t['Decision'] !== 'Pass') throw new Error('Rejection emails are only for tracks ' + CONFIG.DECIDER + ' passed');
     var sh = sheet_(), rows = rows_(sh), id = String(t['Demo ID']);
     var demo = rows.filter(function (r) { return String(r['ID']) === id; })[0];
     if (!demo) throw new Error('Demo not found');
@@ -1080,12 +1085,18 @@ function decideTrack(key, who, row, decision, comment) {
   sh.getRange(row, c, 1, 3).setValues([[decision, comment, new Date()]]);
   var r = sh.getRange(row, 1, 1, TOP_HEADERS.length).getValues()[0], o = {};
   TOP_HEADERS.forEach(function (h, i) { o[h] = r[i]; });
-  allDecidedEmail_(String(o['Month']));
+  var m = String(o['Month']);
+  var monthRows = rows_(sh).filter(function (r) { return String(r['Month']) === m; });
+  if (monthRows.length && monthRows.every(function (r) { return r['Decision']; })) {
+    var auto = 0;
+    try { auto = sendArtistEmails(); } catch (x) { console.error(x); }
+    allDecidedEmail_(m, auto);
+  }
   return true;
 }
 
 /** One email to Danielle when every Top 10 track of a month has a decision (only the first time). */
-function allDecidedEmail_(m) {
+function allDecidedEmail_(m, auto) {
   var rows = rows_(topSheet_()).filter(function (r) { return String(r['Month']) === m; });
   if (!rows.length || rows.some(function (r) { return !r['Decision']; })) return;
   var p = PropertiesService.getScriptProperties(), flag = 'ALL_DECIDED_' + m;
@@ -1104,51 +1115,60 @@ function allDecidedEmail_(m) {
         '<p style="font:800 12px Arial,sans-serif;letter-spacing:.2em;color:#ea6356">TOP ' + CONFIG.TOP_SIZE + ' · ' + esc_(monthName_(m).toUpperCase()) + ' · ALL DECIDED</p>' +
         '<p>Hi ' + esc_(l.who) + ',</p><p>All ' + rows.length + ' tracks have a decision: ' + count('Sign') + ' Sign, ' + count('Pass') + ' Pass, ' + count('Hold') + ' Hold.</p>' +
         list +
-        '<p style="color:#9a8a72;font-size:13px">Nothing has been sent to the artists. Over to you.</p>' +
+        '<p style="color:#9a8a72;font-size:13px">Nothing has been sent to the top ' + CONFIG.TOP_SIZE + ' artists. Over to you: in the panel you can send a rejection email for the tracks ' + esc_(CONFIG.DECIDER) + ' passed. ' +
+        (auto ? auto + ' artist' + (auto === 1 ? '' : 's') + ' who didn\'t make the top ' + CONFIG.TOP_SIZE + ' got the automatic "not this time" email.' : 'Artists who didn\'t make the top ' + CONFIG.TOP_SIZE + ' get the automatic "not this time" email.') + '</p>' +
         '<p><a href="' + esc_(l.url) + '" style="font:800 16px Arial,sans-serif;color:#ea6356">Open the Top ' + CONFIG.TOP_SIZE + ' →</a></p></div>' });
   });
 }
 
 // ---------- "not this time" email to artists ----------
-/** Daily at 11:00 (and right after a month closes). */
+/**
+ * "Not this time" email for artists who missed the top 10. Runs when Mikkas decides the last track
+ * of a month, right after a month closes, and daily at 11:00 as a backup. Returns how many were sent.
+ */
 function sendArtistEmails() {
-  if (!CONFIG.AUTO_ARTIST_EMAILS) { console.log('Automatic artist emails are off (Danielle contacts artists herself).'); return; }
+  if (!CONFIG.AUTO_ARTIST_EMAILS) { console.log('Automatic artist emails are off.'); return 0; }
   var lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
     var closed = lastClosed_(), pools = poolMonths_(), sh = sheet_(), rows = rows_(sh);
-    var top = {};
-    rows_(topSheet_()).forEach(function (r) { top[r['Demo ID'] + '#' + Number(r['Track #'])] = String(r['Decision'] || ''); });
+    var inTop = {}, undecided = {};
+    rows_(topSheet_()).forEach(function (r) {
+      inTop[r['Demo ID'] + '#' + Number(r['Track #'])] = 1;
+      if (!r['Decision']) undecided[String(r['Month'])] = 1;
+    });
     var bySender = {};
     rows.forEach(function (r, i) {
       if (!r['ID'] || ym_(r['Received']) < CONFIG.FLOW_START) return;
-      var e = String(r['Email'] || '').toLowerCase(); if (!e) return;
+      var e = String(r['Email'] || '').trim().toLowerCase(); if (!e) return;
       (bySender[e] = bySender[e] || []).push({ r: r, rowNum: i + 2 });
     });
     var col = HEADERS.indexOf('Artist emailed') + 1, sent = 0;
     Object.keys(bySender).forEach(function (email) {
       var list = bySender[email], blocked = false, due = [];
       list.forEach(function (x) {
-        var states = tracks_(x.r).map(function (t) { return trackOutcome_(x.r['ID'] + '#' + t.n, pools, top, closed); });
-        if (states.some(function (s) { return s !== 'out'; })) blocked = true;
+        var states = tracks_(x.r).map(function (t) { return trackOutcome_(x.r['ID'] + '#' + t.n, pools, inTop, undecided, closed); });
+        if (states.some(function (st) { return st !== 'out'; })) blocked = true;
         else if (!x.r['Artist emailed']) due.push(x);
       });
       if (blocked || !due.length) return;
       var titles = [];
       due.forEach(function (x) { tracks_(x.r).forEach(function (t) { if (t.title) titles.push(t.title); }); });
-      notThisTimeEmail_(email, due[0].r['Artist'], titles);
-      due.forEach(function (x) { sh.getRange(x.rowNum, col).setValue(new Date()); });
+      notThisTimeEmail_(String(due[0].r['Email']).trim(), due[0].r['Artist'], titles);
+      var now = new Date();
+      due.forEach(function (x) { sh.getRange(x.rowNum, col).setValue(now); });
       sent++;
     });
     console.log('Artist emails sent: ' + sent);
+    return sent;
   } finally { lock.releaseLock(); }
 }
 
-/** 'out' (can be told), 'keep' (Sign / Hold) or 'wait' (still being rated or decided). */
-function trackOutcome_(k, pools, top, closed) {
+/** 'out' (missed the top 10 of a closed, fully decided month), 'top' (Danielle's to handle) or 'wait'. */
+function trackOutcome_(k, pools, inTop, undecided, closed) {
+  if (inTop[k]) return 'top';
   var m = pools[k];
-  if (!m || m > closed) return 'wait';
-  if (k in top) return top[k] === 'Pass' ? 'out' : top[k] ? 'keep' : 'wait';
-  return 'out'; // its month closed, it was rated by both and missed the top 10
+  if (!m || m > closed || undecided[m]) return 'wait';
+  return 'out';
 }
 
 function notThisTimeEmail_(to, artist, titles) {
