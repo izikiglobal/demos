@@ -149,6 +149,17 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
 .result b{color:var(--ink);font-family:var(--display)}
 .result q{font-style:italic}
 .month-nav .btn:disabled{opacity:.35;cursor:default}
+.rej{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:12px;font-size:.9rem}
+.rej .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.rej .ask2{display:none;gap:8px;color:var(--muted)}
+.rej.confirming .ask2{display:grid}
+.rej.confirming [data-rej]{display:none}
+.rej .warn{color:var(--coral)}
+.rej .done{color:var(--leaf);font-weight:700}
+.rej .msg.err{color:var(--coral)}
+.tally{display:flex;flex-wrap:wrap;gap:8px;margin:-8px 0 20px}
+.tally span{font-family:var(--display);font-weight:800;font-size:.85rem;border:1.5px solid var(--line);border-radius:999px;padding:4px 12px}
+.tally .Sign{border-color:var(--leaf);color:var(--leaf)} .tally .Pass{color:var(--muted)} .tally .Hold{border-color:var(--peri);color:var(--peri)}
 @media (max-width:600px){ .tt .top{grid-template-columns:36px 1fr} .tt .sc{grid-column:2;text-align:left} }
 </style>
 </head>
@@ -273,8 +284,9 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
       : t.live ? '<div class="result"><b>So far</b> · ' + esc(state.decider) + ' decides when the month closes on the 1st</div>'
       : t.decision
       ? '<div class="result"><b>' + esc(state.decider) + ': ' + esc(t.decision) + '</b>' + (t.comment ? ' · <q>' + esc(t.comment) + '</q>' : '') +
-        ' · nothing sent to the artist' + '</div>'
-      : (canDecide() ? '' : '<div class="result">No decision yet.</div>');
+        (canDecide() ? ' · nothing sent to the artist' : (t.decidedAt ? ' · ' + esc(fmtDate(t.decidedAt)) : '')) + '</div>'
+      : (canDecide() ? '' : '<div class="result">Waiting for ' + esc(state.decider) + '’s decision.</div>');
+    result += rejHtml(t);
     var rs = t.ratings.map(function (r) { return '<b>' + esc(r.who) + '</b> ' + stars(r.stars) + (r.comment ? ' · “' + esc(r.comment) + '”' : ''); }).join(' &nbsp;·&nbsp; ');
     return '<article class="tt' + (t.decision ? ' d-' + esc(t.decision) : '') + '" data-row="' + t.row + '">' +
       '<div class="top"><div class="n">' + t.rank + '</div><div><h2>' + esc(t.title) + '</h2><div class="a">' + esc([t.artist, t.style, t.bpm ? t.bpm + ' BPM' : ''].filter(Boolean).join(' · ')) + '</div></div>' +
@@ -283,6 +295,30 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
       '<div><a class="btn" href="' + esc(t.url) + '" target="_blank" rel="noopener">Open link ↗</a></div>' +
       (rs ? '<div class="others">' + rs + '</div>' : '') + dec + result +
       (t.app && state.apps[t.app] ? '<a class="applink" href="#' + appId(t.app) + '" data-app="' + appId(t.app) + '">See ' + esc(state.apps[t.app].artist) + '’s full application ↓</a>' : '') + '</article>';
+  }
+
+  // Danielle only: one rejection email per artist, covering every track they sent (from December 2026 on)
+  function rejInfo(t) {
+    var app = state.apps[t.app]; if (!app) return null;
+    var flow = app.demos.filter(function (d) { return d.inFlow; }), titles = [], sentAt = '';
+    flow.forEach(function (d) {
+      if (d.emailed) { if (!sentAt || d.emailed > sentAt) sentAt = d.emailed; return; }
+      d.tracks.forEach(function (x) { if (x.title) titles.push(x.title); });
+    });
+    var keep = state.items.filter(function (x) { return x !== t && x.app === t.app && !x.old && !x.live && (x.decision === 'Sign' || x.decision === 'Hold'); });
+    return { app: app, titles: titles, sentAt: sentAt, keep: keep };
+  }
+  function rejHtml(t) {
+    if (canDecide() || t.old || t.live || (t.decision !== 'Pass' && t.decision !== 'Hold')) return '';
+    var r = rejInfo(t); if (!r) return '';
+    if (!r.titles.length) return r.sentAt ? '<div class="rej"><span class="done">Rejection email sent · ' + esc(fmtDate(r.sentAt)) + '</span></div>' : '';
+    var names = r.titles.map(function (x) { return '“' + esc(x) + '”'; }).join(', ');
+    return '<div class="rej"><div class="row">' +
+      (r.sentAt ? '<span class="done">Rejection email sent · ' + esc(fmtDate(r.sentAt)) + '</span><span>New tracks since then:</span>' : '') +
+      '<button type="button" class="btn" data-rej>Send rejection email</button><span class="msg" aria-live="polite"></span></div>' +
+      '<div class="ask2"><span>One email to <b>' + esc(r.app.artist) + '</b> (' + esc(r.app.email) + ') covering every track they sent: ' + names + '.</span>' +
+      (r.keep.length ? '<span class="warn">Note: ' + r.keep.map(function (x) { return esc(state.decider) + ' chose ' + esc(x.decision) + ' for “' + esc(x.title) + '”'; }).join('; ') + '.</span>' : '') +
+      '<div class="row"><button type="button" class="btn primary" data-rejyes>Yes, send it</button><button type="button" class="btn" data-rejno>Cancel</button></div></div></div>';
   }
 
   function navHtml(m) {
@@ -323,7 +359,9 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
       '<p class="meta" style="margin:-6px 0 20px">' + (list.length < state.size ? 'The ' + list.length + ' best tracks' : 'The ' + state.size + ' best tracks') +
       ' of ' + esc(monthLabel(m)) + ', rated by Danielle and Furkan. ' +
       (canDecide() ? (open ? open + ' still need your decision. ' : 'All decided, thank you. ') + 'Choose Sign, Pass or Hold. Nothing is sent to the artists; Danielle sees your decisions here and contacts them. You can change a decision at any time.'
-                   : (open ? open + ' still open.' : 'All decided.')) + '</p>') +
+                   : (open ? open + ' still waiting for ' + esc(state.decider) + '’s decision. ' : 'All decided by ' + esc(state.decider) + '. ') + 'Nothing has been sent to the artists. For a Pass or Hold you can send the artist a rejection email: one email per artist, covering every track they sent.') + '</p>' +
+      (canDecide() ? '' : '<div class="tally">' + ['Sign', 'Pass', 'Hold'].map(function (d) { var n = list.filter(function (t) { return t.decision === d; }).length; return '<span class="' + d + '">' + n + ' ' + d + '</span>'; }).join('') +
+        (open ? '<span>' + open + ' waiting</span>' : '') + '</div>')) +
       list.map(itemHtml).join('') + appsHtml(list);
     hydrateSoundCloud(main);
   }
@@ -349,6 +387,24 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
     if (b) {
       var card = b.closest('.tt'), d = b.dataset.dec;
       decide(card, d, ''); return;
+    }
+    var rj = e.target.closest('[data-rej],[data-rejno],[data-rejyes]');
+    if (rj) {
+      var box2 = rj.closest('.rej'), card2 = rj.closest('.tt'), msg2 = box2.querySelector('.msg');
+      if (rj.hasAttribute('data-rej')) { box2.classList.add('confirming'); return; }
+      if (rj.hasAttribute('data-rejno')) { box2.classList.remove('confirming'); return; }
+      var row2 = Number(card2.dataset.row), item = state.items.filter(function (x) { return x.row === row2; })[0];
+      rj.disabled = true; rj.textContent = 'Sending…';
+      run('rejectArtist', KEY, WHO, row2).then(function (json) {
+        var res = typeof json === 'string' ? JSON.parse(json) : json;
+        var app = state.apps[item.app];
+        if (app) app.demos.forEach(function (d) { if (d.inFlow && !d.emailed) d.emailed = res.sentAt; });
+        var y = window.scrollY; render(); window.scrollTo(0, y);
+      }).catch(function (err) {
+        box2.classList.remove('confirming'); rj.disabled = false; rj.textContent = 'Yes, send it';
+        msg2.textContent = err.message || 'Could not send. Try again.'; msg2.classList.add('err');
+      });
+      return;
     }
   });
 
