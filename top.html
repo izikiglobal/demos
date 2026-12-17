@@ -118,7 +118,7 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
 @media (max-width:600px){ .rank{grid-template-columns:34px 1fr} .rank .sc{grid-column:2;text-align:left} }
 
 .tt{background:var(--ground-2);border-radius:4px;padding:18px 20px;margin-bottom:16px;border-top:3px solid var(--line);display:grid;gap:10px}
-.tt.d-Sign{border-color:var(--leaf)} .tt.d-Ask\ for\ info{border-color:var(--peri)} .tt.d-Pass{border-color:var(--dim)}
+.tt.d-Sign{border-color:var(--leaf)} .tt.d-Hold{border-color:var(--peri)} .tt.d-Pass{border-color:var(--dim)}
 .tt .top{display:grid;grid-template-columns:48px 1fr auto;gap:14px;align-items:baseline}
 .tt .n{font-family:var(--head);font-size:2rem;line-height:1;color:var(--marigold);text-align:center}
 .tt h2{font-family:var(--display);font-weight:800;font-size:1.2rem;margin:0;line-height:1.2}
@@ -128,7 +128,7 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
 .dec{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .dec .btn{font-weight:800}
 .dec .btn.cur.Sign{background:var(--leaf);border-color:var(--leaf);color:var(--ground)}
-.dec .btn.cur.Ask{background:var(--peri);border-color:var(--peri);color:var(--ground)}
+.dec .btn.cur.Hold{background:var(--peri);border-color:var(--peri);color:var(--ground)}
 .dec .btn.cur.Pass{background:var(--muted);border-color:var(--muted);color:var(--ground)}
 .ask{display:none;gap:8px;flex-wrap:wrap}
 .ask.show{display:flex}
@@ -263,18 +263,17 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
   function itemHtml(t) {
     var dk = t.decision ? t.decision.split(' ')[0] : '';
     var dec = canDecide() && !t.old && !t.live
-      ? '<div class="dec"><span class="label">Your decision</span>' + ['Sign', 'Ask for info', 'Pass'].map(function (d) {
+      ? '<div class="dec"><span class="label">Your decision</span>' + ['Sign', 'Pass', 'Hold'].map(function (d) {
           return '<button type="button" class="btn ' + d.split(' ')[0] + (t.decision === d ? ' cur' : '') + '" data-dec="' + esc(d) + '">' + esc(d) + '</button>';
         }).join('') + '<span class="saved" aria-live="polite"></span></div>' +
-        '<div class="ask' + (t.decision === 'Ask for info' ? ' show' : '') + '"><textarea placeholder="What do you want to know? Danielle will ask the artist." maxlength="900">' + esc(t.decision === 'Ask for info' ? t.comment : '') + '</textarea>' +
-        '<button type="button" class="btn primary" data-askok>Send to Danielle</button></div>'
+        ''
       : '';
     var result = t.old
       ? '<div class="result"><b>Top 5 · picked to sign</b></div>'
       : t.live ? '<div class="result"><b>So far</b> · ' + esc(state.decider) + ' decides when the month closes on the 1st</div>'
       : t.decision
       ? '<div class="result"><b>' + esc(state.decider) + ': ' + esc(t.decision) + '</b>' + (t.comment ? ' · <q>' + esc(t.comment) + '</q>' : '') +
-        (t.decision === 'Pass' ? (t.emailed ? ' · artist has had the "not this time" email' : ' · the artist gets the "not this time" email at the next 11:00 run (if none of their other tracks is still in play)') : ' · nothing sent to the artist') + '</div>'
+        ' · nothing sent to the artist' + '</div>'
       : (canDecide() ? '' : '<div class="result">No decision yet.</div>');
     var rs = t.ratings.map(function (r) { return '<b>' + esc(r.who) + '</b> ' + stars(r.stars) + (r.comment ? ' · “' + esc(r.comment) + '”' : ''); }).join(' &nbsp;·&nbsp; ');
     return '<article class="tt' + (t.decision ? ' d-' + esc(t.decision) : '') + '" data-row="' + t.row + '">' +
@@ -323,7 +322,7 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
       (old ? '<p class="meta" style="margin:-6px 0 20px">The top ' + list.length + ' of ' + esc(monthLabel(m)) + ', rated by Danielle and Mikkas. These are the tracks picked to sign.</p>' :
       '<p class="meta" style="margin:-6px 0 20px">' + (list.length < state.size ? 'The ' + list.length + ' best tracks' : 'The ' + state.size + ' best tracks') +
       ' of ' + esc(monthLabel(m)) + ', rated by Danielle and Furkan. ' +
-      (canDecide() ? (open ? open + ' still need your decision. ' : 'All decided, thank you. ') + 'Nothing you choose here is sent to the artist; Danielle sees your decisions here and follows up. Only a Pass lets the system send the artist a kind "not this time" email, at 11:00 each day, so you can still change it until then.'
+      (canDecide() ? (open ? open + ' still need your decision. ' : 'All decided, thank you. ') + 'Choose Sign, Pass or Hold. Nothing is sent to the artists; Danielle sees your decisions here and contacts them. You can change a decision at any time.'
                    : (open ? open + ' still open.' : 'All decided.')) + '</p>') +
       list.map(itemHtml).join('') + appsHtml(list);
     hydrateSoundCloud(main);
@@ -349,19 +348,7 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
     var b = e.target.closest('button[data-dec]');
     if (b) {
       var card = b.closest('.tt'), d = b.dataset.dec;
-      if (d === 'Ask for info') {
-        var box = card.querySelector('.ask'); box.classList.add('show');
-        card.querySelectorAll('[data-dec]').forEach(function (x) { x.classList.toggle('cur', x === b); });
-        card.querySelector('.saved').textContent = 'Write what you want to know, then press Send to Danielle';
-        box.querySelector('textarea').focus(); return;
-      }
       decide(card, d, ''); return;
-    }
-    var ok = e.target.closest('button[data-askok]');
-    if (ok) {
-      var c2 = ok.closest('.tt'), txt = c2.querySelector('.ask textarea').value.trim();
-      if (!txt) { var m2 = c2.querySelector('.saved'); m2.textContent = 'Please write what you want to know first'; m2.classList.add('err'); return; }
-      decide(c2, 'Ask for info', txt);
     }
   });
 
