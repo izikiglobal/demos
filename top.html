@@ -312,7 +312,7 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
     return { app: app, titles: titles, sentAt: sentAt, keep: keep };
   }
   function rejHtml(t) {
-    if (canDecide() || t.old || t.live || (t.decision !== 'Pass' && t.decision !== 'Hold')) return '';
+    if (canDecide() || t.old || t.live || t.decision !== 'Pass') return '';
     var r = rejInfo(t); if (!r) return '';
     if (!r.titles.length) return r.sentAt ? '<div class="rej"><span class="done">Rejection email sent · ' + esc(fmtDate(r.sentAt)) + '</span></div>' : '';
     var names = r.titles.map(function (x) { return '“' + esc(x) + '”'; }).join(', ');
@@ -372,7 +372,8 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.8;margin-left:4px}
       '<p class="meta" style="margin:-6px 0 20px">' + (list.length < state.size ? 'The ' + list.length + ' best tracks' : 'The ' + state.size + ' best tracks') +
       ' of ' + esc(monthLabel(m)) + ', rated by Danielle and Furkan. ' +
       (canDecide() ? (open ? open + ' still need your decision. Choose Sign, Pass or Hold. Nothing is sent to the artists; Danielle sees your decisions here and contacts them. You can change a decision at any time.' : 'All tracks received in ' + esc(monthLabel(m).split(' ')[0]) + ' have been decided. Now Danielle will see your decisions and contact the artists accordingly.')
-                   : (open ? open + ' still waiting for ' + esc(state.decider) + '’s decision. ' : 'All decided by ' + esc(state.decider) + '. ') + 'Nothing has been sent to the artists. For a Pass or Hold you can send the artist a rejection email: one email per artist, covering every track they sent.') + '</p>' +
+                   : (open ? open + ' still waiting for ' + esc(state.decider) + '’s decision. ' : 'All decided by ' + esc(state.decider) + '. ') + 'Nothing is sent to the top ' + state.size + ' artists: for a track ' + esc(state.decider) + ' passed you can send a rejection email (one email per artist, covering every track they sent). ' +
+                     (open ? 'Artists who didn’t make the top ' + state.size + ' get an automatic “not this time” email once ' + esc(state.decider) + ' has decided every track.' : 'Artists who didn’t make the top ' + state.size + ' have had the automatic “not this time” email.')) + '</p>' +
       (canDecide() ? '' : '<div class="tally">' + ['Sign', 'Pass', 'Hold'].map(function (d) { var n = list.filter(function (t) { return t.decision === d; }).length; return '<span class="' + d + '">' + n + ' ' + d + '</span>'; }).join('') +
         (open ? '<span>' + open + ' waiting</span>' : '') + '</div>')) +
       list.map(itemHtml).join('') + appsHtml(list);
